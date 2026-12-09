@@ -1,6 +1,6 @@
 # Task 01 — Every Basename = Discoverable Agent (`agent.json`, MCP, `llms.txt`) + Studio AI & Skills Tab Polish
 
-**Status:** `planned`  
+**Status:** `done`  
 **Priority:** P0 (Base Grant Core Infrastructure)  
 **Target Branch:** `feat/basename-agent-endpoints`
 
@@ -40,8 +40,8 @@ While implementing this task, thoroughly polish `components/manage/ManageAiAgent
 - `core/lib/ai/__tests__/llmsTxt.test.ts` — validates clean Markdown output, resolved social URLs, and safe handling of empty profiles.
 
 ## 6. Definition of Done
-- [ ] `loadProfileSnapshot` extracted and shared cleanly.
-- [ ] `GET /api/agent/jesse.base.eth/agent.json`, `GET /jesse.base.eth/llms.txt`, and `POST /api/agent/jesse.base.eth/mcp` verified live (`HTTP 200`).
-- [ ] Studio `ManageAiAgent.tsx` (Discovery panel + Skills/Tools polish) and `ManageSkills.tsx` polished and responsive.
-- [ ] Automated test suite passes (`node --test` / test runner) and `npx tsc --noEmit` exits `0`.
-- [ ] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
+- [x] `loadProfileSnapshot` extracted and shared cleanly.
+- [x] `GET /api/agent/jesse.base.eth/agent.json`, `GET /jesse.base.eth/llms.txt`, and `POST /api/agent/jesse.base.eth/mcp` verified live (`HTTP 200`).
+- [x] Studio `ManageAiAgent.tsx` (Discovery panel + Skills/Tools polish) and `ManageSkills.tsx` polished and responsive.
+- [x] Automated test suite passes (`node --test` / test runner) and `npx tsc --noEmit` exits `0`.
+- [x] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
