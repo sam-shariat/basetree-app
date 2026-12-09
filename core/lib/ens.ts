@@ -13,6 +13,13 @@ const ENS_REGISTRY_ABI = [
     outputs: [{ name: "", type: "address" }],
   },
   {
+    name: "resolver",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "node", type: "bytes32" }],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
     name: "isApprovedForAll",
     type: "function",
     stateMutability: "view",
@@ -23,6 +30,12 @@ const ENS_REGISTRY_ABI = [
     outputs: [{ name: "", type: "bool" }],
   },
 ] as const;
+
+const RESOLVER_CACHE_TTL_MS = 60_000;
+const resolverCache = new Map<
+  string,
+  { resolver: `0x${string}`; expiresAt: number }
+>();
 
 const BASE_REGISTRAR_ABI = [
   {
@@ -75,9 +88,49 @@ function safeNamehash(domainName: string): `0x${string}` | null {
 }
 
 /**
+ * Resolves the active Base L2Resolver registered for `domainName` in Base's ENSRegistry.
+ * Newer Basenames use UpgradeableL2Resolver (0x426fA0...) while legacy Basenames use 0xC6d566...
+ */
+export async function getBasenameResolver(
+  domainName: string,
+  client: typeof mainViemClient = mainViemClient
+): Promise<`0x${string}`> {
+  const fallback = main_addresses.PublicResolver as `0x${string}`;
+  const key = domainName.trim().toLowerCase();
+  const cached = resolverCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.resolver;
+  }
+
+  const node = safeNamehash(domainName);
+  if (!node) return fallback;
+
+  try {
+    const active = await client.readContract({
+      address: main_addresses.ENSRegistry as `0x${string}`,
+      abi: ENS_REGISTRY_ABI,
+      functionName: "resolver",
+      args: [node],
+    });
+    const resolved =
+      active && active !== zeroAddress
+        ? (active as `0x${string}`)
+        : fallback;
+    resolverCache.set(key, {
+      resolver: resolved,
+      expiresAt: Date.now() + RESOLVER_CACHE_TTL_MS,
+    });
+    return resolved;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
  * Reads a text record directly from Base's L2Resolver (`text(bytes32,string)`).
- * Avoids viem v2.58+ `getEnsText` calling `resolveWithGateways` (ENSIP-16),
- * which is not implemented on Base's L2Resolver contract.
+ * Automatically checks the domain's active ENSRegistry resolver (e.g. UpgradeableL2Resolver
+ * for newly minted Basenames) and falls back to the legacy PublicResolver for migrated names.
+ * Avoids viem v2.58+ `getEnsText` calling `resolveWithGateways` (ENSIP-16).
  */
 export async function getBasenameText(
   domainName: string,
@@ -87,21 +140,49 @@ export async function getBasenameText(
 ): Promise<string | null> {
   const node = safeNamehash(domainName);
   if (!node) return null;
+
+  const isDefaultMainnetResolver =
+    resolverAddress.toLowerCase() === main_addresses.PublicResolver.toLowerCase() &&
+    client === mainViemClient;
+  const primaryResolver = isDefaultMainnetResolver
+    ? await getBasenameResolver(domainName, client)
+    : resolverAddress;
+
   try {
     const value = await client.readContract({
-      address: resolverAddress,
+      address: primaryResolver,
       abi: L2_RESOLVER_ABI,
       functionName: "text",
       args: [node, key],
     });
-    return value && value.length > 0 ? value : null;
+    if (value && value.length > 0) return value;
   } catch {
-    return null;
+    // Fall through to legacy fallback if applicable
   }
+
+  if (
+    isDefaultMainnetResolver &&
+    primaryResolver.toLowerCase() !== main_addresses.PublicResolver.toLowerCase()
+  ) {
+    try {
+      const legacyVal = await client.readContract({
+        address: main_addresses.PublicResolver as `0x${string}`,
+        abi: L2_RESOLVER_ABI,
+        functionName: "text",
+        args: [node, key],
+      });
+      return legacyVal && legacyVal.length > 0 ? legacyVal : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 /**
- * Reads the resolved ETH address directly from Base's L2Resolver (`addr(bytes32)`).
+ * Reads the resolved ETH address directly from Base's active L2Resolver (`addr(bytes32)`),
+ * with legacy PublicResolver fallback if unset on the active resolver.
  */
 export async function getBasenameAddress(
   domainName: string,
@@ -110,17 +191,44 @@ export async function getBasenameAddress(
 ): Promise<`0x${string}` | null> {
   const node = safeNamehash(domainName);
   if (!node) return null;
+
+  const isDefaultMainnetResolver =
+    resolverAddress.toLowerCase() === main_addresses.PublicResolver.toLowerCase() &&
+    client === mainViemClient;
+  const primaryResolver = isDefaultMainnetResolver
+    ? await getBasenameResolver(domainName, client)
+    : resolverAddress;
+
   try {
     const address = await client.readContract({
-      address: resolverAddress,
+      address: primaryResolver,
       abi: L2_RESOLVER_ABI,
       functionName: "addr",
       args: [node],
     });
-    return address && address !== zeroAddress ? address : null;
+    if (address && address !== zeroAddress) return address;
   } catch {
-    return null;
+    // Fall through to legacy fallback
   }
+
+  if (
+    isDefaultMainnetResolver &&
+    primaryResolver.toLowerCase() !== main_addresses.PublicResolver.toLowerCase()
+  ) {
+    try {
+      const legacyAddr = await client.readContract({
+        address: main_addresses.PublicResolver as `0x${string}`,
+        abi: L2_RESOLVER_ABI,
+        functionName: "addr",
+        args: [node],
+      });
+      return legacyAddr && legacyAddr !== zeroAddress ? legacyAddr : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 export interface BasenameOwnership {
@@ -178,6 +286,8 @@ export async function getBasenameOwnership(
       ? resolvedAddressRaw
       : null;
 
+  const activeResolver = await getBasenameResolver(normalized);
+
   let canManage = false;
   if (accountAddress) {
     const accountLower = accountAddress.toLowerCase();
@@ -201,7 +311,7 @@ export async function getBasenameOwnership(
           .catch(() => false),
         mainViemClient
           .readContract({
-            address: main_addresses.PublicResolver as `0x${string}`,
+            address: activeResolver,
             abi: L2_RESOLVER_ABI,
             functionName: "isApprovedFor",
             args: [

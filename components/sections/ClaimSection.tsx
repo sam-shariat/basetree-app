@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import {
   Box,
   Button,
   Container,
   Flex,
   Heading,
-  HStack,
   Input,
   InputGroup,
   InputRightAddon,
@@ -15,92 +15,95 @@ import {
   Text,
 } from "@chakra-ui/react";
 import NextLink from "next/link";
-import { LinkIcon } from "components/logos";
-import { mainViemClient } from "components/walletConnect";
-import { main_addresses } from "core/utils/contractAddresses";
-import { MAIN_TLD, MIN_NAME_LENGTH } from "core/utils/constants";
-import { invalidUsernameMessage, isValidUsername } from "core/utils";
-
-const AVAILABLE_ABI = [
-  {
-    name: "available",
-    type: "function",
-    stateMutability: "view",
-    inputs: [{ name: "name", type: "string" }],
-    outputs: [{ name: "", type: "bool" }],
-  },
-] as const;
+import RegisterBasenameCard from "components/claiming/RegisterBasenameCard";
+import {
+  MIN_BASENAME_LENGTH,
+  normalizeBasenameLabel,
+  type BasenameAvailabilityResult,
+} from "core/lib/basenames/registrar";
+import { MAIN_TLD } from "core/utils/constants";
 
 export default function ClaimSection() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
-  const [checkedName, setCheckedName] = useState("");
-  const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
+  const [checkedResult, setCheckedResult] =
+    useState<BasenameAvailabilityResult | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [validationError, setValidationError] = useState("");
 
-  const cleanLabel = query
-    .trim()
-    .toLowerCase()
-    .replace(/\.base\.eth$/, "")
-    .replace(/\.bst$/, "");
+  // Support deep links like /app?claim=myname
+  useEffect(() => {
+    const param = router.query.claim;
+    if (typeof param === "string" && param.trim() && !query) {
+      setQuery(param.trim());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.query.claim]);
 
-  const checkAvailability = async (label: string) => {
-    if (!label) {
-      setCheckedName("");
-      setIsAvailable(null);
+  const normalized = normalizeBasenameLabel(query);
+  const cleanLabel = normalized.label;
+
+  const checkAvailability = async (rawInput: string) => {
+    const norm = normalizeBasenameLabel(rawInput);
+    if (!rawInput.trim()) {
+      setCheckedResult(null);
       setValidationError("");
       return;
     }
-
-    if (!isValidUsername(label)) {
-      setValidationError(invalidUsernameMessage(label));
-      setCheckedName("");
-      setIsAvailable(null);
+    if (!norm.ok) {
+      setValidationError(norm.error || "Invalid Basename label.");
+      setCheckedResult(null);
       return;
     }
 
     setValidationError("");
     setIsChecking(true);
     try {
-      const available = await mainViemClient.readContract({
-        address: main_addresses.ETHRegistrarController as `0x${string}`,
-        abi: AVAILABLE_ABI,
-        functionName: "available",
-        args: [label],
-      });
-      setCheckedName(label);
-      setIsAvailable(Boolean(available));
+      const res = await fetch(
+        `/api/basenames/check?name=${encodeURIComponent(norm.label)}&years=1`
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setValidationError(
+          data?.error || "Could not verify availability right now. Try again."
+        );
+        setCheckedResult(null);
+      } else {
+        setCheckedResult(data as BasenameAvailabilityResult);
+      }
     } catch {
       setValidationError("Could not verify availability right now. Try again.");
-      setCheckedName("");
-      setIsAvailable(null);
+      setCheckedResult(null);
     } finally {
       setIsChecking(false);
     }
   };
 
   useEffect(() => {
-    if (!cleanLabel) {
-      setCheckedName("");
-      setIsAvailable(null);
+    if (!query.trim()) {
+      setCheckedResult(null);
       setValidationError("");
       return;
     }
-    if (cleanLabel.length <= MIN_NAME_LENGTH) {
-      setCheckedName("");
-      setIsAvailable(null);
-      setValidationError("");
+    if (!normalized.ok || cleanLabel.length < MIN_BASENAME_LENGTH) {
+      setCheckedResult(null);
+      if (cleanLabel.length >= MIN_BASENAME_LENGTH && normalized.error) {
+        setValidationError(normalized.error);
+      } else {
+        setValidationError("");
+      }
       return;
     }
     const timer = setTimeout(() => {
       checkAvailability(cleanLabel);
-    }, 550);
+    }, 450);
     return () => clearTimeout(timer);
-  }, [cleanLabel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    checkAvailability(cleanLabel);
+    checkAvailability(query);
   };
 
   return (
@@ -123,7 +126,7 @@ export default function ClaimSection() {
               color="var(--bt-ink-muted)"
             >
               <Box w="7px" h="7px" rounded="full" bg="var(--bt-accent)" />
-              BASE MAINNET · .BASE.ETH
+              BASE MAINNET · .BASE.ETH · 0% FEE
             </Box>
             <Heading
               as="h1"
@@ -133,11 +136,12 @@ export default function ClaimSection() {
               letterSpacing="-0.03em"
               color="var(--bt-ink)"
             >
-              Check &amp; claim a Basename.
+              Claim your Basename &amp; AI agent.
             </Heading>
             <Text fontSize="16px" color="var(--bt-ink-muted)" lineHeight="1.6">
-              Search live availability on Base Mainnet. Already own a Basename?
-              Open{" "}
+              Register directly on Base Mainnet through the official Basenames
+              registrar at exact protocol cost (0% BaseTree markup). Already own
+              one? Open{" "}
               <Box
                 as={NextLink}
                 href="/names"
@@ -146,7 +150,7 @@ export default function ClaimSection() {
               >
                 My Basenames
               </Box>{" "}
-              to customize your BaseTree profile.
+              to customize your Studio.
             </Text>
           </Stack>
 
@@ -210,7 +214,7 @@ export default function ClaimSection() {
             )}
           </Box>
 
-          {/* Live result */}
+          {/* Live checking indicator */}
           {isChecking && (
             <Flex
               p={5}
@@ -222,124 +226,38 @@ export default function ClaimSection() {
             >
               <Spinner size="sm" color="var(--bt-accent)" />
               <Text fontSize="15px" color="var(--bt-ink-muted)">
-                Checking <Box as="span" fontFamily="mono" color="var(--bt-ink)">{cleanLabel}.{MAIN_TLD}</Box> on Base Mainnet…
+                Checking availability &amp; live ETH price for{" "}
+                <Box as="span" fontFamily="mono" color="var(--bt-ink)">
+                  {cleanLabel}.{MAIN_TLD}
+                </Box>
+                …
               </Text>
             </Flex>
           )}
 
-          {!isChecking && checkedName && isAvailable !== null && (
-            <Flex
-              p={5}
-              rounded="14px"
-              bg="var(--bt-surface)"
-              border="1px solid"
-              borderColor={
-                isAvailable
-                  ? "rgba(22, 163, 74, 0.45)"
-                  : "var(--bt-border-strong)"
-              }
-              direction={["column", "row"]}
-              align={["flex-start", "center"]}
-              justify="space-between"
-              gap={4}
-            >
-              <Stack spacing={1}>
-                <HStack spacing={2.5}>
-                  <Box
-                    w="10px"
-                    h="10px"
-                    rounded="full"
-                    bg={isAvailable ? "var(--bt-ok)" : "var(--bt-err)"}
-                  />
-                  <Text
-                    fontFamily="mono"
-                    fontSize="18px"
-                    fontWeight="700"
-                    color="var(--bt-ink)"
-                  >
-                    {checkedName}.{MAIN_TLD}
-                  </Text>
-                </HStack>
-                <Text
-                  fontSize="14px"
-                  color={isAvailable ? "#4ADE80" : "var(--bt-ink-muted)"}
-                >
-                  {isAvailable
-                    ? "Available to register on Base.org"
-                    : "Already registered on Base Mainnet"}
-                </Text>
-              </Stack>
-
-              {isAvailable ? (
-                <Button
-                  as="a"
-                  href={`https://www.base.org/names?claim=${encodeURIComponent(
-                    checkedName
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  h="44px"
-                  px={5}
-                  rounded="10px"
-                  bg="var(--bt-accent)"
-                  color="#FFFFFF"
-                  fontWeight="600"
-                  fontSize="14px"
-                  rightIcon={<LinkIcon type="RiExternalLinkLine" size={16} />}
-                  _hover={{ bg: "var(--bt-accent-hover)" }}
-                >
-                  Claim on Base.org
-                </Button>
-              ) : (
-                <HStack spacing={2.5}>
-                  <Button
-                    as={NextLink}
-                    href={`/${checkedName}.${MAIN_TLD}`}
-                    h="42px"
-                    px={4}
-                    rounded="10px"
-                    bg="var(--bt-surface-2)"
-                    color="var(--bt-ink)"
-                    border="1px solid var(--bt-border-strong)"
-                    fontSize="14px"
-                    fontWeight="600"
-                    _hover={{ bg: "var(--bt-bg)" }}
-                  >
-                    View Profile
-                  </Button>
-                  <Button
-                    as={NextLink}
-                    href={`/name/${checkedName}.${MAIN_TLD}`}
-                    h="42px"
-                    px={4}
-                    rounded="10px"
-                    bg="var(--bt-accent)"
-                    color="#FFFFFF"
-                    fontSize="14px"
-                    fontWeight="600"
-                    _hover={{ bg: "var(--bt-accent-hover)" }}
-                  >
-                    Manage
-                  </Button>
-                </HStack>
-              )}
-            </Flex>
+          {/* Native In-App Registration Card */}
+          {!isChecking && checkedResult && (
+            <RegisterBasenameCard
+              key={checkedResult.label}
+              label={checkedResult.label}
+              initialData={checkedResult}
+            />
           )}
 
           {/* Compact guidance cards */}
           <SimpleGrid columns={[1, 3]} spacing={4} pt={2}>
             {[
               {
-                title: "1. Register on Base",
-                body: "Claim your .base.eth NFT directly through Coinbase's official Basenames registrar.",
+                title: "1. Mint natively on Base",
+                body: "Calls Coinbase's official UpgradeableRegistrarController directly from your wallet at exact Base protocol cost (0% fee).",
               },
               {
-                title: "2. Connect to BaseTree",
-                body: "Open My Basenames to detect all domains your connected wallet owns or manages.",
+                title: "2. Instant AI Agent",
+                body: "Every newly minted Basename immediately gets an interactive BaseTree agent, A2A card, MCP endpoint, and llms.txt.",
               },
               {
-                title: "3. Save on-chain",
-                body: "Customize links, socials, and themes and commit them in one low-cost Base tx.",
+                title: "3. Customize in Studio",
+                body: "Land directly in BaseTree Studio after confirmation to add links, socials, receiving wallets, and custom /skills.",
               },
             ].map((item) => (
               <Stack
@@ -358,7 +276,11 @@ export default function ClaimSection() {
                 >
                   {item.title}
                 </Text>
-                <Text fontSize="13.5px" color="var(--bt-ink-muted)" lineHeight="1.5">
+                <Text
+                  fontSize="13.5px"
+                  color="var(--bt-ink-muted)"
+                  lineHeight="1.5"
+                >
                   {item.body}
                 </Text>
               </Stack>

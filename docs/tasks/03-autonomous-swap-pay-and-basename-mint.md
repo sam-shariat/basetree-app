@@ -1,6 +1,6 @@
 # Task 03 — Autonomous Cross-Token Swap-to-Pay & Inline Basename Minting in Chat
 
-**Status:** `planned`  
+**Status:** `done`  
 **Priority:** P1 (Base Liquidity + OnchainKit + Basename Growth)  
 **Target Branch:** `feat/swap-to-pay-and-basename-mint`
 
@@ -40,8 +40,8 @@ Upgrade BaseTree AI Chat from plain single-token transfers into a true **Base co
 - `core/lib/basenames/__tests__/availability.test.ts` — validates Basename label normalization (strips `.base.eth`, rejects invalid labels `<3` chars or illegal characters) and price formatting.
 
 ## 6. Definition of Done
-- [ ] `/api/payments/swap-quote` returns live LI.FI swap-and-deliver quotes with verified recipient.
-- [ ] `check_basename_availability` returns live Base availability + ETH price and renders the Claim Basename card.
-- [ ] `PaymentModalContent.tsx` & `HeroSection.tsx` polished cleanly.
-- [ ] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
-- [ ] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
+- [x] `/api/payments/swap-quote` returns live LI.FI swap-and-deliver quotes with verified recipient.
+- [x] `check_basename_availability` returns live Base availability + ETH price and renders the Claim Basename card.
+- [x] `PaymentModalContent.tsx` & `HeroSection.tsx` polished cleanly.
+- [x] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
+- [x] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.

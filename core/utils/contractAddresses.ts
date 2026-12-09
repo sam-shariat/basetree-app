@@ -21,8 +21,14 @@ export const main_addresses = {
   ENSRegistry: "0xB94704422c2a1E396835A571837Aa5AE53285a95",
   BaseRegistrar: "0x03c4738Ee98aE44591e1A4A4F3CaB6641d95DD9a",
   ReverseRegistrar: "0x79EA96012eEa67A83431F1701B3dFf7e37F9E282",
-  ETHRegistrarController: "0x4cCb0BB02FCABA27e82a56646E81d8c5bC4119a5",
+  /** Active Base Mainnet UpgradeableRegistrarController proxy (9-field RegisterRequest) */
+  ETHRegistrarController: "0xa7d2607c6BD39Ae9521e514026CBB078405Ab322",
+  UpgradeableRegistrarController: "0xa7d2607c6BD39Ae9521e514026CBB078405Ab322",
+  LegacyRegistrarController: "0x4cCb0BB02FCABA27e82a56646E81d8c5bC4119a5",
+  /** Legacy L2Resolver (used by older Basenames such as jesse.base.eth) */
   PublicResolver: "0xC6d566A56A1aFf6508b41f6c90ff131615583BCD",
+  /** Active UpgradeableL2Resolver (assigned to newly registered Basenames) */
+  UpgradeableL2Resolver: "0x426fA03fB86E510d0Dd9F70335Cf102a98b10875",
 };
 
 //sepolia

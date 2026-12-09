@@ -88,6 +88,8 @@ interface Props {
   overrideAiConfig?: BasenameAiConfig;
   /** Pass unsaved Studio draft config so owners can test changes before saving on-chain */
   useStudioDraft?: boolean;
+  /** Optional custom starter prompts (e.g. Homepage Hero showcase chips) */
+  starterPromptsOverride?: string[];
 }
 
 function renderMessageText(text: string) {
@@ -124,6 +126,7 @@ export default function AiAssistant({
   overrideAvatar,
   overrideAiConfig,
   useStudioDraft = false,
+  starterPromptsOverride,
 }: Props) {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const setOpenModal = useSetAtom(openModalAtom);
@@ -204,6 +207,9 @@ export default function AiAssistant({
   );
 
   const starterPrompts = useMemo(() => {
+    if (starterPromptsOverride && starterPromptsOverride.length > 0) {
+      return starterPromptsOverride;
+    }
     if (
       effectiveAiConfig?.starterPrompts &&
       effectiveAiConfig.starterPrompts.length > 0
@@ -216,7 +222,7 @@ export default function AiAssistant({
       `Show portfolio & NFTs`,
       `Send 10 USDC on Base`,
     ];
-  }, [effectiveAiConfig, displayName, domainName]);
+  }, [starterPromptsOverride, effectiveAiConfig, displayName, domainName]);
 
   const clientContext = useMemo(() => {
     if (embedded) return "";

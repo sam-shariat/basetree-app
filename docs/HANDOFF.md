@@ -2,7 +2,7 @@
 
 ## Active Task — Ready for Task 02 (`x402` Paid Agent Skills)
 
-_Task 01 completed and verified. Next up: Task 02 (`x402` Paid Agent Skills) or next prioritized roadmap item._
+_Task 03 completed and verified while user tests live Basename claim on `/app`. Next up: Task 02 (`x402` Paid Agent Skills)._
 
 ## Active Base Grant Roadmap
 
@@ -14,7 +14,13 @@ _Task 01 completed and verified. Next up: Task 02 (`x402` Paid Agent Skills) or 
   - [x] Polished Studio `ManageAiAgent.tsx` (Agent Discovery & Endpoints card with copy/preview modal + on-chain vs IPFS payload budget badge), `ManageSkills.tsx` (Obsidian `--bt-*` redesign), and `AiAssistant.tsx` (`agent.json` / `llms.txt` header pills).
   - [x] Added 7 automated tests (`agentCard.test.ts`, `mcpServer.test.ts`, `llmsTxt.test.ts`), passed `npx tsc --noEmit` + `yarn test`, and live-verified all endpoints & routes (`HTTP 200`).
 - [ ] **Task 02 — `x402` Paid Agent Skills & Base USDC Micropayment Gating + Studio Skill Pricing Polish** → [docs/tasks/02-x402-paid-agent-skills.md](tasks/02-x402-paid-agent-skills.md)
-- [ ] **Task 03 — Autonomous Cross-Token Swap-to-Pay & Native Basename Minting (`/app` + Chat, 0% Fee)** → [docs/tasks/03-autonomous-swap-pay-and-basename-mint.md](tasks/03-autonomous-swap-pay-and-basename-mint.md)
+- [x] **Task 03 — Autonomous Cross-Token Swap-to-Pay & Native Basename Minting (`/app` + Chat, 0% Fee)** → [docs/tasks/03-autonomous-swap-pay-and-basename-mint.md](tasks/03-autonomous-swap-pay-and-basename-mint.md)
+  - [x] Updated `core/utils/contractAddresses.ts`, `core/lib/ens.ts` (`getBasenameResolver` with legacy fallback), and `pages/name/[name].tsx` for Base Mainnet `UpgradeableRegistrarController` (`0xa7d2607c6BD39Ae9521e514026CBB078405Ab322`) and `UpgradeableL2Resolver` (`0x426fA03fB86E510d0Dd9F70335Cf102a98b10875`); verified both `register()` and `multicallWithNodeCheck()` via live Base Mainnet `simulateContract`.
+  - [x] Built `core/lib/basenames/registrar.ts` and `GET /api/basenames/check` with 0% fee markup, Chainlink Base ETH/USD pricing, and 9-field `RegisterRequest` calldata builder.
+  - [x] Built `core/lib/payments/swapQuote.ts` and `POST /api/payments/swap-quote` with LI.FI Diamond router allowlist, slippage ceiling (`0.5%` default, `3%` max), on-chain `decimals()` check, and verified recipient enforcement.
+  - [x] Built shared `components/claiming/RegisterBasenameCard.tsx` and upgraded `/app` (`components/sections/ClaimSection.tsx`) with 1–5y duration picker, primary-name toggle, atomic BaseTree profile init, ERC-8021 `bc_5fe0nhow` suffix, and instant Studio handoff.
+  - [x] Built `components/Profile/SwapToPayPanel.tsx`, added `Wallet | Swap | QR` toggle & insufficient-balance swap CTA to `PaymentModalContent.tsx`, added `prepare_swap_payment` + `check_basename_availability` tools & inline cards (`ChatBlockCards.tsx`), and added Hero showcase prompt chips (`HeroSection.tsx`).
+  - [x] Added 7 new automated tests (`registrar.test.ts`, `swapQuote.test.ts` — 14/14 total passing), passed `npx tsc --noEmit`, and live-verified `/api/basenames/check`, `/api/payments/swap-quote`, `/api/ai/chat`, and all page routes (`HTTP 200`).
 - [ ] **Task 04 — Base Mini App (Farcaster Mini App) & Gasless Studio Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md)
 - [ ] **Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk** → [docs/tasks/05-verified-agent-intros-and-deal-desk.md](tasks/05-verified-agent-intros-and-deal-desk.md)
 - [ ] **Task 06 — BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** → [docs/tasks/06-pro-subscriptions-and-ai-metering.md](tasks/06-pro-subscriptions-and-ai-metering.md)
