@@ -1,6 +1,22 @@
 import type { ResolvedProfileSnapshot } from "./tools/types.ts";
 import { buildSkillsForProfile } from "./skills/catalog.ts";
 import { buildSocialProfileUrl, formatSocialDisplayValue } from "../socials.ts";
+import {
+  X402_BASE_CHAIN_ID,
+  X402_BASE_USDC_ADDRESS,
+  usdcToAtomicUnits,
+} from "../x402/index.ts";
+
+export interface A2AAgentSkillPricing {
+  protocol: "x402";
+  network: "base";
+  chainId: 8453;
+  asset: string;
+  symbol: "USDC";
+  amountUsdc: string;
+  amountAtomic: string;
+  payTo?: string;
+}
 
 export interface A2AAgentSkill {
   id: string;
@@ -9,6 +25,7 @@ export interface A2AAgentSkill {
   description: string;
   tags: string[];
   examples?: string[];
+  pricing?: A2AAgentSkillPricing;
 }
 
 export interface BasenameAgentCard {
@@ -29,6 +46,7 @@ export interface BasenameAgentCard {
     mcp: boolean;
     llmsTxt: boolean;
     multichainPayments: boolean;
+    x402: boolean;
     nonCustodial: true;
   };
   endpoints: {
@@ -81,15 +99,39 @@ export function buildBasenameAgentCard(
     profile.aiConfig.greeting?.trim() ||
     `On-chain AI agent for ${profile.domainName} on Base — inspect verified wallets, socials, links, DeBank portfolio, and multichain activity.`;
 
+  const evmWallet =
+    profile.wallets?.evm || profile.resolvedAddress || profile.registryOwner || undefined;
+
   const catalogSkills = buildSkillsForProfile(profile.aiConfig);
-  const skills: A2AAgentSkill[] = catalogSkills.map((s) => ({
-    id: s.id,
-    name: s.label,
-    command: s.command,
-    description: s.summary,
-    tags: [s.category, ...(s.isCustom ? ["owner-custom"] : ["builtin"])],
-    examples: s.promptTemplate ? [s.promptTemplate] : undefined,
-  }));
+  const skills: A2AAgentSkill[] = catalogSkills.map((s) => {
+    const isPaid = Boolean(s.x402Enabled && s.priceUsdc);
+    return {
+      id: s.id,
+      name: s.label,
+      command: s.command,
+      description: s.summary,
+      tags: [
+        s.category,
+        ...(s.isCustom ? ["owner-custom"] : ["builtin"]),
+        ...(isPaid ? ["x402", "paid"] : []),
+      ],
+      examples: s.promptTemplate ? [s.promptTemplate] : undefined,
+      ...(isPaid && s.priceUsdc
+        ? {
+            pricing: {
+              protocol: "x402" as const,
+              network: "base" as const,
+              chainId: X402_BASE_CHAIN_ID,
+              asset: X402_BASE_USDC_ADDRESS,
+              symbol: "USDC" as const,
+              amountUsdc: s.priceUsdc,
+              amountAtomic: usdcToAtomicUnits(s.priceUsdc).toString(),
+              payTo: evmWallet,
+            },
+          }
+        : {}),
+    };
+  });
 
   const socials = Object.entries(profile.socials || {})
     .filter(([, value]) => Boolean(value && String(value).trim()))
@@ -128,6 +170,7 @@ export function buildBasenameAgentCard(
         profile.aiConfig.enabledTools.prepare_payment &&
           (wallets.evm || wallets.solana || wallets.bitcoin)
       ),
+      x402: skills.some((s) => Boolean(s.pricing)),
       nonCustodial: true,
     },
     endpoints: {

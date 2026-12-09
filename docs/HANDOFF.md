@@ -1,8 +1,8 @@
 # Handoff — BaseTree
 
-## Active Task — Ready for Task 02 (`x402` Paid Agent Skills)
+## Active Task — Ready for Task 04 (Base Mini App & Gasless Paymaster) or Task 06 (BaseTree Pro)
 
-_Claim card multichain balance detection & inline LI.FI Base ETH bridge completed and verified while user tests live Basename claim on `/app`. Next up: Task 02 (`x402` Paid Agent Skills)._
+_Tasks 01, 02, and 03 are complete and merged into `main`. Next up: Task 04 (Base Mini App & Paymaster), Task 05 (Verified Intros & Deal Desk), or Task 06 (BaseTree Pro & 30 msgs/mo Free Tier)._
 
 ## Active Base Grant Roadmap
 
@@ -13,7 +13,12 @@ _Claim card multichain balance detection & inline LI.FI Base ETH bridge complete
   - [x] Built structured `llms.txt` (`core/lib/ai/llmsTxt.ts`, `GET /api/agent/[name]/llms.txt`, Next rewrite `/:name/llms.txt`).
   - [x] Polished Studio `ManageAiAgent.tsx` (Agent Discovery & Endpoints card with copy/preview modal + on-chain vs IPFS payload budget badge), `ManageSkills.tsx` (Obsidian `--bt-*` redesign), and `AiAssistant.tsx` (`agent.json` / `llms.txt` header pills).
   - [x] Added 7 automated tests (`agentCard.test.ts`, `mcpServer.test.ts`, `llmsTxt.test.ts`), passed `npx tsc --noEmit` + `yarn test`, and live-verified all endpoints & routes (`HTTP 200`).
-- [ ] **Task 02 — `x402` Paid Agent Skills & Base USDC Micropayment Gating + Studio Skill Pricing Polish** → [docs/tasks/02-x402-paid-agent-skills.md](tasks/02-x402-paid-agent-skills.md)
+- [x] **Task 02 — `x402` Paid Agent Skills & Base USDC Micropayment Gating + Studio Skill Pricing Polish** → [docs/tasks/02-x402-paid-agent-skills.md](tasks/02-x402-paid-agent-skills.md)
+  - [x] Polished `components/Profile/SwapToPayPanel.tsx`: replaced 5 chain buttons with a clean Chain `<Select>` dropdown + `<ChainLogo />` and clearer From/To hierarchy.
+  - [x] Built `core/lib/x402/index.ts` (`buildX402Challenge`, `encodeX402ChallengeHeader`, `extractX402PaymentTxHash`, fail-closed Base Mainnet USDC `Transfer` log receipt verifier + `X402ReplayGuard`).
+  - [x] Extended `core/lib/ai/config.ts` & `catalog.ts` with validated `x402Enabled` / `priceUsdc` fields, enforced `HTTP 402` + `X-PAYMENT-REQUIRED` in `pages/api/ai/chat.ts`, and advertised `x402` skill pricing in `agent.json` and MCP `list_skills`.
+  - [x] Built `components/Profile/X402UnlockCard.tsx` (on-chain `decimals()` verified Base USDC transfer + ERC-8021 `bc_5fe0nhow` + automatic skill unlock re-stream in `AiAssistant.tsx`), added `402 · $X.XX USDC` badges in `ChatSkillsMenu.tsx`, and added per-skill x402 pricing controls & direct payout preview in Studio `ManageAiAgent.tsx`.
+  - [x] Added 5 new automated tests (`x402.test.ts`, `config-x402.test.ts` — 20/20 total passing), passed `npx tsc --noEmit`, and live-verified `HTTP 402` challenge, fail-closed rejection, and `0xsamy.base.eth` live routes (`HTTP 200`).
 - [x] **Task 03 — Autonomous Cross-Token Swap-to-Pay & Native Basename Minting (`/app` + Chat, 0% Fee)** → [docs/tasks/03-autonomous-swap-pay-and-basename-mint.md](tasks/03-autonomous-swap-pay-and-basename-mint.md)
   - [x] Updated `core/utils/contractAddresses.ts`, `core/lib/ens.ts` (`getBasenameResolver` with legacy fallback), and `pages/name/[name].tsx` for Base Mainnet `UpgradeableRegistrarController` (`0xa7d2607c6BD39Ae9521e514026CBB078405Ab322`) and `UpgradeableL2Resolver` (`0x426fA03fB86E510d0Dd9F70335Cf102a98b10875`); verified both `register()` and `multicallWithNodeCheck()` via live Base Mainnet `simulateContract`.
   - [x] Built `core/lib/basenames/registrar.ts` and `GET /api/basenames/check` with 0% fee markup, Chainlink Base ETH/USD pricing, and 9-field `RegisterRequest` calldata builder.

@@ -28,9 +28,11 @@ import { ChainLogo, TokenLogo } from "components/TokenLogo";
 import RegisterBasenameCard from "components/claiming/RegisterBasenameCard";
 import PaymentModalContent from "./PaymentModalContent";
 import SwapToPayPanel from "./SwapToPayPanel";
+import X402UnlockCard, { type X402UnlockCardData } from "./X402UnlockCard";
 
 interface Props {
   card: ToolCardPayload;
+  onX402Unlock?: (txHash: string, card: X402UnlockCardData) => void;
 }
 
 function formatShortDate(ts: number): string {
@@ -70,7 +72,7 @@ function safeHost(url?: string): string {
   }
 }
 
-export default function ChatBlockCard({ card }: Props) {
+export default function ChatBlockCard({ card, onX402Unlock }: Props) {
   const toast = useToast();
   const [activityTab, setActivityTab] = useState<"onchain" | "social" | "github">(
     "onchain"
@@ -193,6 +195,10 @@ export default function ChatBlockCard({ card }: Props) {
         />
       </Box>
     );
+  }
+
+  if (card.kind === "x402_unlock") {
+    return <X402UnlockCard card={card} onUnlocked={onX402Unlock} />;
   }
 
   if (card.kind === "basename_availability") {

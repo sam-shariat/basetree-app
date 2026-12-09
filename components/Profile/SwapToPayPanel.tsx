@@ -10,11 +10,10 @@ import {
   InputGroup,
   InputLeftElement,
   InputRightElement,
+  Select,
   Spinner,
   Stack,
   Text,
-  Wrap,
-  WrapItem,
   useToast,
 } from "@chakra-ui/react";
 import {
@@ -488,13 +487,14 @@ export default function SwapToPayPanel({
     <Stack spacing={compact ? 3 : 3.5}>
       {/* Source Chain & Asset */}
       <Box
-        p={3}
+        p={3.5}
         rounded="12px"
         bg="var(--bt-bg)"
         border="1px solid var(--bt-border)"
       >
-        <Stack spacing={2.5}>
-          <Flex justify="space-between" align="center" gap={2}>
+        <Stack spacing={3}>
+          {/* Row 1: Clear Source Network Select Box */}
+          <Stack spacing={1.5}>
             <Text
               fontFamily="mono"
               fontSize="10.5px"
@@ -502,116 +502,140 @@ export default function SwapToPayPanel({
               letterSpacing="0.08em"
               color="var(--bt-ink-muted)"
             >
-              You Pay From
+              From Network
             </Text>
-            <Wrap spacing={1} justify="flex-end">
-              {PAYMENT_CHAINS.map((c) => {
-                const active = fromChainKey === c.chainKey;
+            <HStack spacing={2.5}>
+              <Center
+                w="38px"
+                h="38px"
+                rounded="9px"
+                bg="var(--bt-surface)"
+                border="1px solid var(--bt-border-strong)"
+                flexShrink={0}
+              >
+                <ChainLogo chain={fromChainKey} size={20} />
+              </Center>
+              <Select
+                value={fromChainKey}
+                onChange={(e) =>
+                  handleFromChainChange(e.target.value as EvmChainKey)
+                }
+                h="38px"
+                rounded="9px"
+                bg="var(--bt-surface)"
+                border="1px solid var(--bt-border-strong)"
+                color="var(--bt-ink)"
+                fontSize="13.5px"
+                fontWeight="600"
+                iconColor="var(--bt-ink-muted)"
+                _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+                sx={{
+                  option: {
+                    background: "#10151E",
+                    color: "#F4F6FA",
+                  },
+                }}
+              >
+                {PAYMENT_CHAINS.map((c) => (
+                  <option key={`swap-from-${c.id}`} value={c.chainKey}>
+                    {c.name} ({c.nativeSymbol})
+                  </option>
+                ))}
+              </Select>
+            </HStack>
+          </Stack>
+
+          {/* Row 2: Pay With Token */}
+          <Stack spacing={1.5}>
+            <Text
+              fontFamily="mono"
+              fontSize="10.5px"
+              textTransform="uppercase"
+              letterSpacing="0.08em"
+              color="var(--bt-ink-muted)"
+            >
+              Pay With Token
+            </Text>
+            <Flex gap={1.5} flexWrap="wrap" align="center">
+              {fromQuickTokens.map((tok) => {
+                const active =
+                  fromToken.address.toLowerCase() === tok.address.toLowerCase();
                 return (
-                  <WrapItem key={`swap-from-${c.id}`}>
-                    <Button
-                      size="xs"
-                      h="24px"
-                      px={2}
-                      rounded="full"
-                      bg={active ? c.accentColor : "var(--bt-surface)"}
-                      color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                      border="1px solid"
-                      borderColor={active ? c.accentColor : "var(--bt-border)"}
-                      fontSize="11px"
-                      fontWeight="600"
-                      gap={1}
-                      _hover={{ color: "#FFFFFF", borderColor: c.accentColor }}
-                      onClick={() => handleFromChainChange(c.chainKey as EvmChainKey)}
-                    >
-                      <ChainLogo chain={c.chainKey} size={12} />
-                      {c.name}
-                    </Button>
-                  </WrapItem>
+                  <Button
+                    key={`from-tok-${fromChainKey}-${tok.address}`}
+                    size="xs"
+                    h="34px"
+                    px={2.5}
+                    rounded="8px"
+                    bg={active ? "rgba(0, 82, 255, 0.18)" : "var(--bt-surface)"}
+                    color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
+                    border="1px solid"
+                    borderColor={active ? "var(--bt-accent)" : "var(--bt-border)"}
+                    fontSize="12px"
+                    fontWeight="600"
+                    gap={1.5}
+                    onClick={() => {
+                      setFromToken(tok);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    <TokenLogo
+                      sym={tok.symbol}
+                      size={16}
+                      src={tok.logoUrl}
+                      address={tok.address}
+                      chainId={fromChain.id}
+                    />
+                    {tok.symbol}
+                  </Button>
                 );
               })}
-            </Wrap>
-          </Flex>
 
-          <Flex gap={1.5} flexWrap="wrap" align="center">
-            {fromQuickTokens.map((tok) => {
-              const active =
-                fromToken.address.toLowerCase() === tok.address.toLowerCase();
-              return (
-                <Button
-                  key={`from-tok-${fromChainKey}-${tok.address}`}
-                  size="xs"
-                  h="32px"
+              {!fromQuickTokens.some(
+                (t) => t.address.toLowerCase() === fromToken.address.toLowerCase()
+              ) && (
+                <Badge
                   px={2.5}
-                  rounded="8px"
-                  bg={active ? "rgba(0, 82, 255, 0.16)" : "var(--bt-surface)"}
-                  color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                  border="1px solid"
-                  borderColor={active ? "var(--bt-accent)" : "var(--bt-border)"}
-                  fontSize="12px"
-                  fontWeight="600"
+                  h="34px"
+                  display="inline-flex"
+                  alignItems="center"
                   gap={1.5}
-                  onClick={() => {
-                    setFromToken(tok);
-                    setSearchOpen(false);
-                  }}
+                  rounded="8px"
+                  bg="rgba(0, 82, 255, 0.2)"
+                  color="#FFFFFF"
+                  border="1px solid var(--bt-accent)"
+                  fontSize="12px"
+                  textTransform="none"
                 >
                   <TokenLogo
-                    sym={tok.symbol}
+                    sym={fromToken.symbol}
                     size={16}
-                    src={tok.logoUrl}
-                    address={tok.address}
+                    src={fromToken.logoUrl}
+                    address={fromToken.address}
                     chainId={fromChain.id}
                   />
-                  {tok.symbol}
-                </Button>
-              );
-            })}
+                  {fromToken.symbol}
+                </Badge>
+              )}
 
-            {!fromQuickTokens.some(
-              (t) => t.address.toLowerCase() === fromToken.address.toLowerCase()
-            ) && (
-              <Badge
+              <Button
+                size="xs"
+                h="34px"
                 px={2.5}
-                h="32px"
-                display="inline-flex"
-                alignItems="center"
-                gap={1.5}
                 rounded="8px"
-                bg="rgba(0, 82, 255, 0.2)"
-                color="#FFFFFF"
-                border="1px solid var(--bt-accent)"
-                fontSize="12px"
-                textTransform="none"
+                bg={searchOpen ? "var(--bt-surface-2)" : "var(--bt-surface)"}
+                color="var(--bt-ink)"
+                border="1px solid"
+                borderColor={searchOpen ? "var(--bt-accent)" : "var(--bt-border)"}
+                fontSize="11.5px"
+                fontWeight="600"
+                leftIcon={searchOpen ? <RiCloseLine size={13} /> : <RiSearchLine size={13} />}
+                onClick={() => setSearchOpen((v) => !v)}
               >
-                <TokenLogo
-                  sym={fromToken.symbol}
-                  size={16}
-                  src={fromToken.logoUrl}
-                  address={fromToken.address}
-                  chainId={fromChain.id}
-                />
-                {fromToken.symbol}
-              </Badge>
-            )}
-
-            <Button
-              size="xs"
-              h="32px"
-              px={2.5}
-              rounded="8px"
-              bg={searchOpen ? "var(--bt-surface-2)" : "var(--bt-surface)"}
-              color="var(--bt-ink)"
-              border="1px solid"
-              borderColor={searchOpen ? "var(--bt-accent)" : "var(--bt-border)"}
-              fontSize="11.5px"
-              fontWeight="600"
-              leftIcon={searchOpen ? <RiCloseLine size={13} /> : <RiSearchLine size={13} />}
-              onClick={() => setSearchOpen((v) => !v)}
-            >
-              {searchOpen ? "Close" : "Any token"}
-            </Button>
-          </Flex>
+                {searchOpen ? "Close" : "Any token"}
+              </Button>
+            </Flex>
+          </Stack>
 
           {searchOpen && (
             <Box

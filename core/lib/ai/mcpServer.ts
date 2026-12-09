@@ -329,6 +329,17 @@ export async function handleBasenameMcpRequest(
         category: s.category,
         summary: s.summary,
         isCustom: Boolean(s.isCustom),
+        ...(s.x402Enabled && s.priceUsdc
+          ? {
+              pricing: {
+                protocol: "x402",
+                network: "base",
+                chainId: 8453,
+                symbol: "USDC",
+                amountUsdc: s.priceUsdc,
+              },
+            }
+          : {}),
       }));
       return {
         status: 200,

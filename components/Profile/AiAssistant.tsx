@@ -269,7 +269,11 @@ export default function AiAssistant({
     setIsStreaming(false);
   };
 
-  const sendMessage = async (textOverride?: string, skillIdOverride?: string) => {
+  const sendMessage = async (
+    textOverride?: string,
+    skillIdOverride?: string,
+    paymentTxHashOverride?: string
+  ) => {
     const rawContent = (textOverride ?? (embedded ? inlineInput : modalInput)).trim();
     if (!rawContent || isStreaming) return;
 
@@ -326,9 +330,16 @@ export default function AiAssistant({
     abortRef.current = controller;
 
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (paymentTxHashOverride) {
+        headers["X-PAYMENT"] = paymentTxHashOverride;
+      }
+
       const response = await fetch("/api/ai/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         signal: controller.signal,
         body: JSON.stringify({
           name: domainName,
@@ -337,10 +348,34 @@ export default function AiAssistant({
             content: m.content,
           })),
           activeSkillId: resolvedSkillId,
+          paymentTxHash: paymentTxHashOverride || undefined,
           clientContext: clientContext || undefined,
           draftAiConfig: useStudioDraft ? effectiveAiConfig : undefined,
         }),
       });
+
+      if (response.status === 402) {
+        const payBody = await response.json().catch(() => ({}));
+        const unlockCard = payBody?.card;
+        const promptMsg =
+          payBody?.verificationError ||
+          payBody?.error ||
+          "Payment required in Base USDC to unlock this skill.";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  content: promptMsg,
+                  cards: unlockCard ? [unlockCard] : [],
+                  error: false,
+                }
+              : m
+          )
+        );
+        setIsStreaming(false);
+        return;
+      }
 
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
@@ -713,6 +748,13 @@ export default function AiAssistant({
                     <ChatBlockCard
                       key={`${msg.id}-card-${cIdx}`}
                       card={card}
+                      onX402Unlock={(txHash, unlockCard) => {
+                        sendMessage(
+                          unlockCard.promptText,
+                          unlockCard.skillId,
+                          txHash
+                        );
+                      }}
                     />
                   ))}
                 </Stack>
