@@ -17,8 +17,7 @@ export default async function handler(req, res) {
   try {
     //console.log(req.query)
     if(!req.query.state){
-      res.status(202).json({status:'error',message:'x param is required'});
-      process.exit(1);
+      return res.status(400).json({status:'error',message:'state param is required'});
     };
 
     const state = String(req.query.state).slice(-24,-4);

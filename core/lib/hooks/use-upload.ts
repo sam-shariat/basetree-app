@@ -1,54 +1,114 @@
 import { useState } from "react";
-import { upload } from "thirdweb/storage";
 
+export interface UploadResult {
+  uri: string | null;
+  error: string | null;
+}
 
-// Define the hook's return type
 interface UseUploadJsonFileReturn {
   isLoading: boolean;
   data: string | null;
   hasError: Error | null;
-  uploadJsonFile: (jsonString: string, fileName?: string) => Promise<string>;
+  uploadJsonFile: (
+    jsonString: string,
+    fileName?: string
+  ) => Promise<UploadResult>;
+  uploadBinaryFile: (file: File, fileName?: string) => Promise<UploadResult>;
 }
 
-// Type for the hook's argument
 interface UseUploadJsonFileArgs {
-  client: any;
+  client?: any;
 }
 
-const useUploadJsonFile = ({ client }: UseUploadJsonFileArgs): UseUploadJsonFileReturn => {
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+const useUploadJsonFile = (
+  _args?: UseUploadJsonFileArgs
+): UseUploadJsonFileReturn => {
   const [isLoading, setIsLoading] = useState(false);
   const [data, setData] = useState<string | null>(null);
   const [hasError, setHasError] = useState<Error | null>(null);
 
-  // Function to convert stringified JSON to a File
-  const convertJsonToFile = (jsonString: string, fileName = "data.json"): File => {
-    const blob = new Blob([jsonString], { type: "application/json" });
-    return new File([blob], fileName, { type: "application/json" });
-  };
-
-  // Function to upload the file
-  const uploadJsonFile = async (jsonString: string, fileName: string = "data.json"): Promise<string> => {
+  const uploadJsonFile = async (
+    jsonString: string,
+    fileName: string = "data.json"
+  ): Promise<UploadResult> => {
     setIsLoading(true);
     setHasError(null);
-
     try {
-      const file = convertJsonToFile(jsonString, fileName);
-      const formData = [file];
-
-      // Upload the file using the provided upload function
-      const uploadedUrl = await upload({ client, files: formData });
-      setData(uploadedUrl.toString());
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "json",
+          data: jsonString,
+          fileName,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.uri) {
+        const message = body.error || `Upload failed (${response.status})`;
+        const err = new Error(message);
+        setHasError(err);
+        setIsLoading(false);
+        return { uri: null, error: message };
+      }
+      setData(body.uri);
       setIsLoading(false);
-      return uploadedUrl.toString();
-    } catch (error) {
-      setHasError(error as Error);
+      return { uri: body.uri, error: null };
+    } catch (error: any) {
+      const message = error?.message || "Network error uploading JSON to IPFS";
+      setHasError(new Error(message));
       setIsLoading(false);
-      console.error("Error uploading file:", error);
-      return 'Error';
+      return { uri: null, error: message };
     }
   };
 
-  return { isLoading, data, hasError, uploadJsonFile };
+  const uploadBinaryFile = async (
+    file: File,
+    fileName?: string
+  ): Promise<UploadResult> => {
+    setIsLoading(true);
+    setHasError(null);
+    try {
+      const base64 = await fileToBase64(file);
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "file",
+          data: base64,
+          fileName: fileName || file.name,
+          mimeType: file.type || "application/octet-stream",
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.uri) {
+        const message = body.error || `Upload failed (${response.status})`;
+        const err = new Error(message);
+        setHasError(err);
+        setIsLoading(false);
+        return { uri: null, error: message };
+      }
+      setData(body.uri);
+      setIsLoading(false);
+      return { uri: body.uri, error: null };
+    } catch (error: any) {
+      const message = error?.message || "Network error uploading file to IPFS";
+      setHasError(new Error(message));
+      setIsLoading(false);
+      return { uri: null, error: message };
+    }
+  };
+
+  return { isLoading, data, hasError, uploadJsonFile, uploadBinaryFile };
 };
 
 export default useUploadJsonFile;

@@ -8,32 +8,35 @@ export const MAIN_TLD = "base.eth";
 export const DOMAIN_REGISTER_FEE = 0.00001;
 export const MINT_DATE = "";
 export const MINT_MESSAGE = "Soon on Base Testnet";
-export const SITE_URL = "https://basetree.xyz/";
-export const SITE_LOGO_URL = "https://basetree.xyz/logo.svg";
-export const SITE_LOGO_URL_PNG = "https://basetree.xyz/logos/logo.png";
-export const SITE_OGS_URL = "https://basetree.xyz/ogs/";
-export const SITE_URL_SHORT = "basetree.xyz";
+const RAW_SITE_ORIGIN = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.online"
+).replace(/\/+$/, "");
+
+export const SITE_URL = `${RAW_SITE_ORIGIN}/`;
+export const SITE_LOGO_URL = `${RAW_SITE_ORIGIN}/logo.svg`;
+export const SITE_LOGO_URL_PNG = `${RAW_SITE_ORIGIN}/logos/logo.png`;
+export const SITE_OGS_URL = `${RAW_SITE_ORIGIN}/ogs/`;
+export const SITE_URL_SHORT = RAW_SITE_ORIGIN.replace(/^https?:\/\//i, "");
 export const SITE_TITLE = "Basetree";
-export const SITE_DESCRIPTION = "Decentralized Link In Bio Tools";
+export const SITE_DESCRIPTION = "On-Chain AI Profile Studio for Basenames";
 export const SITE_KEYWORDS =
-  "BaseTree, Blockchain Domains, Decentralized Naming Service, Base Naming Service";
+  "BaseTree, Basenames, Base AI Agent, On-chain Identity, Base Naming Service";
 export const SITE_FULL_DESCRIPTION =
-  "Create and customize your decentralized profile with Basetree. Elevate your Basenames, showcase verified social identities, and unlock new possibilities for creators and builders in the Web3 space.";
-export const SITE_MANAGE_URL = "https://basetree.xyz/names/";
-export const SITE_MANAGE_SINGLE_URL = "https://basetree.xyz/name/";
-export const METADATA_URL = "https://metadata.basetree.xyz/";
-export const SITE_PROFILE_URL = "https://basetree.xyz/";
+  "Create and customize your on-chain Basename profile and AI agent with BaseTree. Showcase verified social identities, accept any-token payments, and ship everything directly on Base.";
+export const SITE_MANAGE_URL = `${RAW_SITE_ORIGIN}/names/`;
+export const SITE_MANAGE_SINGLE_URL = `${RAW_SITE_ORIGIN}/name/`;
+export const METADATA_URL = `${RAW_SITE_ORIGIN}/api/`;
+export const SITE_PROFILE_URL = `${RAW_SITE_ORIGIN}/`;
 export const ZEALY_URL = "https://zealy.io/c/basetree/";
-export const AVATAR_API_URL =
-  "https://metadata.basetree.xyz/baseSepolia/avatar/";
-export const AVATAR_PREVIEW_URL = "https://metadata.basetree.xyz/preview/";
+export const AVATAR_API_URL = `${RAW_SITE_ORIGIN}/api/avatar/`;
+export const AVATAR_PREVIEW_URL = `${RAW_SITE_ORIGIN}/api/preview/`;
 export const BTCSCAN_ADDRESS = "https://blockchair.com/bitcoin/";
 export const ETHERSCAN_ADDRESS = "https://sepolia.basescan.org/tx/";
 export const JSON_RPC_URL = "https://cloudflare-eth.com";
 export const MAX_NAME_LENGTH = 63;
 export const MIN_NAME_LENGTH = 2;
 export const MIN_FEE = 660000000;
-export const TWITTER_CALLBACK_URL = "https://basetree.xyz/api/twitter/callback";
+export const TWITTER_CALLBACK_URL = `${RAW_SITE_ORIGIN}/api/twitter/callback`;
 //export const TWITTER_CALLBACK_URL = 'http://localhost:3000/api/twitter/callback';
 export const TWITTER_ME = "https://api.twitter.com/2/users/me";
 export const TWITTER_SCOPES = ["tweet.read", "users.read", "offline.access"];
@@ -54,9 +57,9 @@ export const DISCORD_URL = "https://discord.gg/eRD8PBVFaB";
 export const GITHUB_URL = "https://github.com/base-tree";
 export const TELEGRAM_URL = "https://t.me/basetree";
 export const DOCS_URL = "#";
-export const ROADMAP_URL = "https://docs.basetree.xyz/overview/roadmap";
-export const GUIDES_URL = "https://docs.basetree.xyz/guides/overview";
-export const EMAIL_URL = "mailto:info@basetree.xyz";
+export const ROADMAP_URL = "/roadmap";
+export const GUIDES_URL = "/#features";
+export const EMAIL_URL = "";
 export const MEDIUM_URL = "https://medium.com/@basetree";
 export const FARCASTER_URL = "https://warpcast.com/basetree";
 export const YOUTUBE_URL = "https://www.youtube.com/@basetree";
@@ -98,13 +101,10 @@ export const IPFS_IMAGE_URI = "ipfs";
 export const IMAGE_URI = "http";
 
 export const IPFS_URLS = [
-  `https://${process.env.NEXT_PUBLIC_THIRDWEB_ID}.ipfscdn.io/ipfs/`,
-  "https://cf-ipfs.com/ipfs/",
-  "https://ipfs.io/ipfs/",
-  "https://gateway.ipfs.io/",
+  "/api/ipfs/",
   "https://gateway.pinata.cloud/ipfs/",
-  "https://10.via0.com/ipfs/",
-  "https://ipfs.cf-ipfs.com/",
+  "https://dweb.link/ipfs/",
+  "https://ipfs.io/ipfs/",
 ];
 
 export const SIGN_MESSAGE =
@@ -336,6 +336,10 @@ export const WALLETS = [
 
 export const BG_COLORS = [
   {
+    color: "linear-gradient(180deg, #080B10 0%, #0D1424 100%)",
+    lightMode: false,
+  }, // obsidianBase (default)
+  {
     color: "linear-gradient(0deg, #3d444d 0%, #000000 100%)",
     lightMode: false,
   }, // darkGradient
@@ -448,7 +452,7 @@ export function isLink(value: string): boolean {
 }
 
 export const DEFAULT_RECORDS_SERVER = ["display","avatar","location","description","xyz.basetree.styles"];
-export const OTHER_RECORDS_SERVER = ["frames","casts","keywords","notice","xyz.basetree.links"];
+export const OTHER_RECORDS_SERVER = ["frames","casts","keywords","notice","xyz.basetree.links","xyz.basetree.ai","xyz.basetree.wallets"];
 
 export const DEFAULT_RECORDS = ["display", "avatar", "location", "description","frames","casts"];
 
@@ -457,6 +461,8 @@ export const DEFAULT_BASETREE_RECORDS = [
   "notice",
   "xyz.basetree.styles",
   "xyz.basetree.links",
+  "xyz.basetree.ai",
+  "xyz.basetree.wallets",
 ];
 
 export const DEFAULT_SOCIAL_RECORDS = [
@@ -513,26 +519,105 @@ export const SKILLS = [
   "Marketing",
 ];
 
-export const BUTTON_ROUNDS = ["none", "md", "full"];
+export const BUTTON_ROUNDS = ["none", "md", "lg", "full"];
 export const BUTTON_VARIANTS = [
   "solid",
+  "soft",
   "outline",
+  "glass",
+  "minimal",
   "pop",
   "border",
   "border2",
   "fill",
 ];
 export const FONTS = [
-  "Montserrat",
+  "Space Grotesk",
+  "Inter",
   "DM Sans",
-  "Poppins",
-  "Lato",
-  "Pixelify Sans",
   "Space Mono",
   "Playfair Display",
-  "Luckiest Guy",
+  "Poppins",
+  "Montserrat",
+  "Lato",
+  "Pixelify Sans",
   "Audiowide",
-  "Black Ops One",
+];
+
+export interface ThemePreset {
+  id: string;
+  label: string;
+  swatch: string;
+  bgColor: string;
+  headerColor: string;
+  lightMode: boolean;
+  buttonBgColor: string;
+  variant: string;
+  round: string;
+  font: string;
+}
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: "obsidian-base",
+    label: "Obsidian Base",
+    swatch: "linear-gradient(135deg, #080B10 0%, #101A33 100%)",
+    bgColor: "linear-gradient(180deg, #080B10 0%, #0D1424 100%)",
+    headerColor: "#0052FF22",
+    lightMode: false,
+    buttonBgColor: "blue",
+    variant: "solid",
+    round: "lg",
+    font: "Space Grotesk",
+  },
+  {
+    id: "clean-paper",
+    label: "Clean Paper",
+    swatch: "linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 100%)",
+    bgColor: "linear-gradient(180deg, #F8FAFC 0%, #EEF2F7 100%)",
+    headerColor: "#0F172A0D",
+    lightMode: true,
+    buttonBgColor: "dark",
+    variant: "solid",
+    round: "lg",
+    font: "Inter",
+  },
+  {
+    id: "mono-terminal",
+    label: "Mono Terminal",
+    swatch: "linear-gradient(135deg, #05070A 0%, #111827 100%)",
+    bgColor: "linear-gradient(180deg, #05070A 0%, #0A0F16 100%)",
+    headerColor: "#00000000",
+    lightMode: false,
+    buttonBgColor: "light",
+    variant: "minimal",
+    round: "none",
+    font: "Space Mono",
+  },
+  {
+    id: "midnight-glass",
+    label: "Midnight Glass",
+    swatch: "linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%)",
+    bgColor: "linear-gradient(180deg, #0B1120 0%, #172554 100%)",
+    headerColor: "#FFFFFF12",
+    lightMode: false,
+    buttonBgColor: "light",
+    variant: "glass",
+    round: "lg",
+    font: "DM Sans",
+  },
+  {
+    id: "warm-sand",
+    label: "Warm Sand",
+    swatch: "linear-gradient(135deg, #F5EFE6 0%, #E8DFCA 100%)",
+    bgColor: "linear-gradient(180deg, #FAF6F0 0%, #EDE4D5 100%)",
+    headerColor: "#78350F12",
+    lightMode: true,
+    buttonBgColor: "dark",
+    variant: "soft",
+    round: "full",
+    font: "Playfair Display",
+  },
 ];
 
 export const DEFAULT_STYLES = {
@@ -541,20 +626,21 @@ export const DEFAULT_STYLES = {
   bgColor: BG_COLORS[0].color,
   avatarShape: "circle",
   avatarSize: "md",
-  headerColor: "#ffffff11",
+  headerColor: "#0052FF1A",
   socialIcons: true,
   walletButtons: true,
   socialButtons: false,
-  buttonBgColor: BUTTON_BG_COLORS[2],
+  buttonBgColor: "blue",
   showDomain: true,
   showSkills: true,
   showScore: true,
   scoreType: 'modal',
   showOnChainScore: true,
   onChainScoreType: 'modal',
+  showAiChat: true,
   headerMode: false,
-  round: "md",
-  variant: "solid",
+  round: "lg",
+  variant: "soft",
   font: FONTS[0],
 };
 

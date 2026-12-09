@@ -15,8 +15,9 @@ import {
   Styles,
   TalentPassport,
 } from 'types';
-import { Chain } from 'thirdweb';
-import { base } from 'thirdweb/chains';
+import type { Chain } from 'viem';
+import { base } from 'viem/chains';
+import { BasenameAiConfig, DEFAULT_AI_CONFIG } from 'core/lib/ai/config';
 
 export const accountAtom = atom<any>({});
 export const primaryNameAtom = atom<string>('');
@@ -53,11 +54,11 @@ export const lightModeAtom = atom<boolean>(false);
 export const isStyledAtom = atom<boolean>(false);
 export const balanceAtom = atom('0');
 export const bgColorAtom = atom(BG_COLORS[0].color);
-export const headerColorAtom = atom('#00000000');
-export const buttonBgColorAtom = atom('light');
+export const headerColorAtom = atom('#0052FF1A');
+export const buttonBgColorAtom = atom('blue');
 export const roundAtom = atom('lg');
-export const variantAtom = atom('solid');
-export const fontAtom = atom('Montserrat');
+export const variantAtom = atom('soft');
+export const fontAtom = atom('Space Grotesk');
 export const containerColorAtom = atom('');
 export const socialsAtom = atom(SOCIALS);
 export const socialsArrayAtom = atom<ObjectItem[]>([]);
@@ -77,6 +78,8 @@ export const horizontalSocialAtom = atom<boolean>(true);
 export const showSkillsAtom = atom<boolean>(true);
 export const showScoreAtom = atom<boolean>(true);
 export const showOnChainScoreAtom = atom<boolean>(true);
+export const showAiChatAtom = atom<boolean>(true);
+export const aiConfigAtom = atom<BasenameAiConfig>(DEFAULT_AI_CONFIG);
 export const showSocialProfilesAtom = atom<boolean>(true);
 export const scoreTypeAtom = atom<string>('modal');
 export const onchainScoreTypeAtom = atom<string>('modal');

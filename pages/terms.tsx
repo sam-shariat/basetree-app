@@ -1,69 +1,93 @@
-import type { NextPage } from 'next';
-import Head from 'next/head';
-import { SITE_DESCRIPTION, SITE_URL, SITE_TITLE } from 'core/utils/constants';
-import { Seo } from 'components/Layout/Seo';
-import SettingsSection from 'components/sections/SettingsSection';
-import { Box, Container, Flex, Heading, Stack, Text, useColorModeValue } from '@chakra-ui/react';
+import type { NextPage } from "next";
+import Head from "next/head";
+import { Box, Container, Heading, Stack, Text } from "@chakra-ui/react";
+import { Seo } from "components/Layout/Seo";
+
+const SECTIONS = [
+  {
+    title: "1. Acceptance of Terms",
+    body: "By accessing or using BaseTree, you agree to be bound by these Terms of Use. If you do not agree, do not use the application.",
+  },
+  {
+    title: "2. Service Description",
+    body: "BaseTree is a non-custodial web interface for viewing and managing on-chain ENS/Basename resolver records on the Base network. BaseTree does not hold your keys, custody funds, or control blockchain state.",
+  },
+  {
+    title: "3. User Responsibilities",
+    body: "You are solely responsible for the transactions you sign, the wallet keys you control, and the links, text, and media you publish to your Basename resolver or IPFS.",
+  },
+  {
+    title: "4. Intellectual Property",
+    body: "BaseTree retains all rights to its trademarks, logos, and application interface. You retain ownership of all content you publish to your on-chain records.",
+  },
+  {
+    title: "5. Limitation of Liability",
+    body: "BaseTree is provided on an \"as is\" and \"as available\" basis without warranties of any kind. BaseTree is not liable for losses arising from network congestion, third-party RPC/IPFS downtime, smart contract changes, or user-signed transactions.",
+  },
+];
 
 const Terms: NextPage = () => {
-  const title = 'Terms of Use';
-  const des = 'BaseTree Terms of Use';
+  const title = "Terms of Use";
+  const description = "BaseTree Terms of Use";
+
   return (
     <>
-      <Seo title={title} description={des} />
+      <Seo title={title} description={description} />
       <Head>
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={title} />
-        <meta name="twitter:description" content={des} />
-        <meta
-          name="twitter:image"
-          content={`${SITE_URL}/api/og?title=${title}&subtitle=${des}&w=30&image=${SITE_URL}logos/logo.svg`}
-        />
-        <meta name="og:title" content={title} />
-        <meta name="og:description" content={des} />
-        <meta
-          name="og:image"
-          content={`${SITE_URL}/api/og?title=${title}&subtitle=${des}&w=30&image=${SITE_URL}logos/logo.svg`}
-        />
         <link rel="icon" type="image/png" href="/logos/logo.png" />
       </Head>
 
-      {/* <ClaimSection /> */}
-      <Box id="litepaper">
-        <Container as="main" maxW="container.lg" display="grid" minH="94vh" py={20} >
-          <Flex flexDirection="column" maxW={'container.lg'}>
-            <Stack fontSize={'xl'} gap={8}>
-              <Heading as="h2" size="lg" my={8}>
+      <Box as="main" w="100%" bg="var(--bt-bg)" py={[12, 16]}>
+        <Container maxW="780px" px={[4, 6, 8]}>
+          <Stack spacing={8}>
+            <Stack spacing={2} pb={4} borderBottom="1px solid var(--bt-border)">
+              <Text
+                fontFamily="mono"
+                fontSize="12px"
+                textTransform="uppercase"
+                letterSpacing="0.08em"
+                color="var(--bt-accent-hover)"
+              >
+                Legal
+              </Text>
+              <Heading
+                as="h1"
+                fontFamily="heading"
+                fontSize={["30px", "38px"]}
+                fontWeight="700"
+                letterSpacing="-0.03em"
+                color="var(--bt-ink)"
+              >
                 Terms of Use
               </Heading>
-              <Text><strong>
-                Acceptance of Terms: </strong>By accessing and using the BaseTree website, you agree to be
-                bound by these Terms of Use.
-              </Text>
-              <Text>
-                Service Description: BaseTree is a decentralized platform built on the Base
-                blockchain that allows users to manage and showcase their virtual assets in a
-                customizable page. The platform provides a secure and transparent solution for
-                consolidating and exhibiting digital presence.
-              </Text>
-              <Text>
-                User Responsibilities: You are solely responsible for the content you create and
-                share on BaseTree. You agree not to use the service for any illegal or unauthorized
-                purposes and to comply with all applicable laws and regulations.
-              </Text>
-              <Text>
-                Intellectual Property: BaseTree retains all rights to its intellectual property,
-                including trademarks, logos, and website content. You may not use or reproduce any
-                of BaseTree's intellectual property without prior written permission.
-              </Text>
-              <Text>
-                Limitation of Liability: BaseTree is not liable for any damages or losses resulting
-                from your use of the service. We do not guarantee the availability, accuracy, or
-                reliability of the website, and we reserve the right to modify or discontinue the
-                service at any time.
+              <Text fontSize="14px" color="var(--bt-ink-muted)">
+                Last updated: December 2026
               </Text>
             </Stack>
-          </Flex>
+
+            <Stack spacing={6}>
+              {SECTIONS.map((section) => (
+                <Stack key={section.title} spacing={2}>
+                  <Heading
+                    as="h2"
+                    fontFamily="heading"
+                    fontSize="18px"
+                    fontWeight="600"
+                    color="var(--bt-ink)"
+                  >
+                    {section.title}
+                  </Heading>
+                  <Text
+                    fontSize="15.5px"
+                    lineHeight="1.7"
+                    color="var(--bt-ink-muted)"
+                  >
+                    {section.body}
+                  </Text>
+                </Stack>
+              ))}
+            </Stack>
+          </Stack>
         </Container>
       </Box>
     </>

@@ -19,9 +19,10 @@ export const test_addresses = {
 export const main_addresses = {
   priceOracle: "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70",
   ENSRegistry: "0xB94704422c2a1E396835A571837Aa5AE53285a95",
+  BaseRegistrar: "0x03c4738Ee98aE44591e1A4A4F3CaB6641d95DD9a",
   ReverseRegistrar: "0x79EA96012eEa67A83431F1701B3dFf7e37F9E282",
   ETHRegistrarController: "0x4cCb0BB02FCABA27e82a56646E81d8c5bC4119a5",
-  PublicResolver: "0xC6d566A56A1aFf6508b41f6c90ff131615583BCD"
+  PublicResolver: "0xC6d566A56A1aFf6508b41f6c90ff131615583BCD",
 };
 
 //sepolia

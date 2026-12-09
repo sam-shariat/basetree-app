@@ -368,7 +368,7 @@ export const TEMPLATES = [
       {
         type: "embed",
         title: "Project Demo",
-        url: "https://basetree.xyz/base",
+        url: "https://basetree.online/base",
         image: "",
         content: "",
         styles: {

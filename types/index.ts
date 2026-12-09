@@ -51,6 +51,7 @@ export interface Styles {
   round?: string;
   eth?: string;
   btc?: string;
+  solana?: string;
   pol?: string;
   arb?: string;
   op?: string;
@@ -61,7 +62,13 @@ export interface Styles {
   effect?: string;
   position?: string;
   font?: string;
-  
+  defaultChainId?: number;
+  defaultChainKey?: string;
+  defaultToken?: string;
+  defaultTokenAddress?: string;
+  defaultTokenDecimals?: number;
+  defaultTokenIsNative?: boolean;
+  defaultAmount?: string;
 }
 
 export interface CustomLink {

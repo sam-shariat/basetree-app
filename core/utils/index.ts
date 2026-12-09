@@ -223,6 +223,31 @@ const getColor = (variant: string, buttonBg: string, lightMode: boolean) => {
     }
   }
 
+  if (variant === "soft") {
+    if (lightMode) {
+      if (buttonBg === "light" || buttonBg === "gray" || buttonBg === "dark") {
+        return "gray.900";
+      }
+      return `${buttonBg}.700`;
+    } else {
+      if (buttonBg === "light" || buttonBg === "gray" || buttonBg === "dark") {
+        return "white";
+      }
+      return `${buttonBg}.200`;
+    }
+  }
+
+  if (variant === "glass") {
+    return lightMode && buttonBg === "dark" ? "gray.900" : "white";
+  }
+
+  if (variant === "minimal") {
+    if (lightMode) {
+      return buttonBg === "light" ? "gray.800" : buttonBg === "dark" ? "gray.900" : `${buttonBg}.700`;
+    }
+    return buttonBg === "dark" ? "white" : buttonBg === "light" ? "white" : `${buttonBg}.200`;
+  }
+
   if (variant === "fill") {
     if (lightMode) {
       if (buttonBg === "light") {
