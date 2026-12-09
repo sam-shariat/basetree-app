@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "node --experimental-strip-types --test core/**/__tests__/*.test.ts",
     "lint": "next lint",
     "postbuild": "next-sitemap"
   },

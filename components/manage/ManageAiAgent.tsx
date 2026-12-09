@@ -7,22 +7,34 @@ import {
   HStack,
   IconButton,
   Input,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalContent,
+  ModalHeader,
+  ModalOverlay,
   Select,
+  Spinner,
   Stack,
   Switch,
   Text,
   Textarea,
   Wrap,
   WrapItem,
+  useDisclosure,
   useToast,
 } from "@chakra-ui/react";
 import {
   RiAddLine,
+  RiCheckLine,
   RiDeleteBin6Line,
+  RiExternalLinkLine,
+  RiFileCopyLine,
   RiPlayLine,
 } from "react-icons/ri";
-import { useAtom } from "jotai";
-import { aiConfigAtom, showAiChatAtom } from "core/atoms";
+import { useAtom, useAtomValue } from "jotai";
+import { aiConfigAtom, nameAtom, showAiChatAtom } from "core/atoms";
+import { SITE_URL } from "core/utils/constants";
 import {
   EnabledToolsMap,
   OwnerSkillDef,
@@ -41,12 +53,12 @@ const TOOL_TOGGLES: Array<{
   {
     key: "web_search",
     title: "Live Web Search",
-    desc: "Search the web with Gemini Google Search grounding & source citations.",
+    desc: "Search the live web for news, projects, and background with cited sources.",
   },
   {
     key: "query_wallet_transactions",
-    title: "On-Chain Transactions",
-    desc: "Inspect recent Base & Ethereum transactions and ERC-20 transfers.",
+    title: "Multichain Activity & Social Digest",
+    desc: "Scan 5 EVM chains (Base, Eth, Arb, OP, Polygon), GitHub commits, and X/Farcaster posts.",
   },
   {
     key: "query_wallet_balances",
@@ -60,8 +72,8 @@ const TOOL_TOGGLES: Array<{
   },
   {
     key: "prepare_payment",
-    title: "Inline USDC / ETH Checkout",
-    desc: "Render a multichain USDC payment card directly inside chat.",
+    title: "Any-Token Multichain Checkout",
+    desc: "Render an inline checkout card for USDC, USDT, ETH, any ERC-20, Solana SPL, or Bitcoin.",
   },
   {
     key: "show_profile_blocks",
@@ -84,6 +96,87 @@ export default function ManageAiAgent() {
   const toast = useToast();
   const [aiConfig, setAiConfig] = useAtom(aiConfigAtom);
   const [showAiChat, setShowAiChat] = useAtom(showAiChatAtom);
+  const domainName = useAtomValue(nameAtom);
+  const { isOpen: isPreviewOpen, onOpen: onPreviewOpen, onClose: onPreviewClose } = useDisclosure();
+  const [previewTitle, setPreviewTitle] = useState("");
+  const [previewBody, setPreviewBody] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const payloadBytes = React.useMemo(() => {
+    try {
+      return new Blob([JSON.stringify(aiConfig)]).size;
+    } catch {
+      return JSON.stringify(aiConfig).length;
+    }
+  }, [aiConfig]);
+
+  const originBase = SITE_URL.replace(/\/+$/, "");
+  const encodedDomain = encodeURIComponent(domainName || "yourname.base.eth");
+  const agentEndpoints = [
+    {
+      key: "agent.json",
+      label: "A2A Agent Card",
+      badge: "JSON",
+      url: `${originBase}/api/agent/${encodedDomain}/agent.json`,
+      localPath: `/api/agent/${encodedDomain}/agent.json`,
+      method: "GET" as const,
+    },
+    {
+      key: "mcp",
+      label: "Read-Only MCP Server",
+      badge: "MCP",
+      url: `${originBase}/api/agent/${encodedDomain}/mcp`,
+      localPath: `/api/agent/${encodedDomain}/mcp`,
+      method: "POST" as const,
+    },
+    {
+      key: "llms.txt",
+      label: "LLM Profile Brief",
+      badge: "MD",
+      url: `${originBase}/${encodedDomain}/llms.txt`,
+      localPath: `/api/agent/${encodedDomain}/llms.txt`,
+      method: "GET" as const,
+    },
+  ];
+
+  const copyEndpoint = (key: string, url: string) => {
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedKey(key);
+    toast({ status: "success", title: `Copied ${key} URL`, duration: 1800 });
+    setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
+  };
+
+  const inspectEndpoint = async (ep: (typeof agentEndpoints)[number]) => {
+    setPreviewTitle(`${ep.label} (${ep.key})`);
+    setPreviewBody("");
+    setPreviewLoading(true);
+    onPreviewOpen();
+    try {
+      const res =
+        ep.method === "POST"
+          ? await fetch(ep.localPath, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/list",
+              }),
+            })
+          : await fetch(ep.localPath);
+      const raw = await res.text();
+      try {
+        setPreviewBody(JSON.stringify(JSON.parse(raw), null, 2));
+      } catch {
+        setPreviewBody(raw);
+      }
+    } catch (err: any) {
+      setPreviewBody(`Failed to load endpoint: ${err?.message || "Unknown error"}`);
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
 
   // Starter prompt input
   const [newStarter, setNewStarter] = useState("");
@@ -291,16 +384,31 @@ export default function ManageAiAgent() {
         bg="var(--bt-surface)"
         border="1px solid var(--bt-border)"
       >
-        <Text
-          fontFamily="mono"
-          fontSize="11px"
-          textTransform="uppercase"
-          letterSpacing="0.08em"
-          color="var(--bt-ink-muted)"
-          mb={3}
-        >
-          Agent Identity &amp; Persona
-        </Text>
+        <Flex align="center" justify="space-between" mb={3} gap={2} flexWrap="wrap">
+          <Text
+            fontFamily="mono"
+            fontSize="11px"
+            textTransform="uppercase"
+            letterSpacing="0.08em"
+            color="var(--bt-ink-muted)"
+          >
+            Agent Identity &amp; Persona
+          </Text>
+          <Badge
+            px={2}
+            py={0.5}
+            rounded="full"
+            bg={payloadBytes > 3500 ? "rgba(250, 204, 21, 0.14)" : "rgba(0, 82, 255, 0.14)"}
+            color={payloadBytes > 3500 ? "#FDE047" : "#78A6FF"}
+            fontFamily="mono"
+            fontSize="10.5px"
+            textTransform="none"
+          >
+            {payloadBytes > 3500
+              ? `${payloadBytes} B · IPFS overflow`
+              : `${payloadBytes} / 3,500 B on-chain`}
+          </Badge>
+        </Flex>
 
         <Stack spacing={3.5}>
           <SettingsButton
@@ -917,6 +1025,158 @@ export default function ManageAiAgent() {
           </Flex>
         </Stack>
       </Box>
+
+      {/* 1.5 Machine-Readable Agent Discovery Endpoints (A2A, MCP, llms.txt) */}
+      <Box
+        p={4}
+        rounded="14px"
+        bg="var(--bt-surface)"
+        border="1px solid var(--bt-border)"
+      >
+        <Flex align="center" justify="space-between" mb={2.5} gap={2} flexWrap="wrap">
+          <Stack spacing={0.5}>
+            <Text
+              fontFamily="mono"
+              fontSize="11px"
+              textTransform="uppercase"
+              letterSpacing="0.08em"
+              color="var(--bt-ink-muted)"
+            >
+              Agent Discovery Endpoints
+            </Text>
+            <Text fontSize="12.5px" color="var(--bt-ink-muted)">
+              Every Basename publishes live read-only A2A, MCP, and llms.txt endpoints for external AI agents.
+            </Text>
+          </Stack>
+          <Badge
+            px={2}
+            py={0.5}
+            rounded="full"
+            bg="rgba(34, 197, 94, 0.14)"
+            color="#4ADE80"
+            fontFamily="mono"
+            fontSize="10.5px"
+          >
+            LIVE
+          </Badge>
+        </Flex>
+
+        <Stack spacing={2}>
+          {agentEndpoints.map((ep) => (
+            <Flex
+              key={ep.key}
+              p={3}
+              rounded="10px"
+              bg="var(--bt-bg)"
+              border="1px solid var(--bt-border)"
+              align="center"
+              justify="space-between"
+              gap={3}
+            >
+              <Stack spacing={0.5} minW={0} flex="1">
+                <HStack spacing={2}>
+                  <Badge
+                    px={1.5}
+                    py={0}
+                    rounded="sm"
+                    bg="rgba(0, 82, 255, 0.16)"
+                    color="#78A6FF"
+                    fontFamily="mono"
+                    fontSize="10px"
+                  >
+                    {ep.badge}
+                  </Badge>
+                  <Text fontSize="13px" fontWeight="600" color="var(--bt-ink)">
+                    {ep.label}
+                  </Text>
+                </HStack>
+                <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)" noOfLines={1}>
+                  {ep.url}
+                </Text>
+              </Stack>
+
+              <HStack spacing={1.5} flexShrink={0}>
+                <Button
+                  size="xs"
+                  h="28px"
+                  px={2.5}
+                  rounded="7px"
+                  bg="var(--bt-surface)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border)"
+                  fontSize="11.5px"
+                  leftIcon={
+                    copiedKey === ep.key ? (
+                      <RiCheckLine size={13} color="#4ADE80" />
+                    ) : (
+                      <RiFileCopyLine size={13} />
+                    )
+                  }
+                  onClick={() => copyEndpoint(ep.key, ep.url)}
+                >
+                  {copiedKey === ep.key ? "Copied" : "Copy"}
+                </Button>
+                <Button
+                  size="xs"
+                  h="28px"
+                  px={2.5}
+                  rounded="7px"
+                  bg="var(--bt-surface)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border)"
+                  fontSize="11.5px"
+                  leftIcon={<RiExternalLinkLine size={13} />}
+                  onClick={() => inspectEndpoint(ep)}
+                >
+                  Preview
+                </Button>
+              </HStack>
+            </Flex>
+          ))}
+        </Stack>
+      </Box>
+
+      <Modal isOpen={isPreviewOpen} onClose={onPreviewClose} size="xl" isCentered scrollBehavior="inside">
+        <ModalOverlay bg="rgba(0,0,0,0.72)" backdropFilter="blur(6px)" />
+        <ModalContent
+          bg="var(--bt-surface)"
+          border="1px solid var(--bt-border-strong)"
+          rounded="16px"
+          color="var(--bt-ink)"
+        >
+          <ModalHeader fontFamily="heading" fontSize="16px" borderBottom="1px solid var(--bt-border)">
+            {previewTitle}
+          </ModalHeader>
+          <ModalCloseButton color="var(--bt-ink-muted)" />
+          <ModalBody py={4}>
+            {previewLoading ? (
+              <Flex py={8} justify="center" align="center" gap={2.5}>
+                <Spinner size="sm" color="var(--bt-accent)" />
+                <Text fontSize="13px" color="var(--bt-ink-muted)">
+                  Fetching live endpoint response…
+                </Text>
+              </Flex>
+            ) : (
+              <Box
+                as="pre"
+                p={3.5}
+                rounded="10px"
+                bg="var(--bt-bg)"
+                border="1px solid var(--bt-border)"
+                fontFamily="mono"
+                fontSize="11.5px"
+                color="var(--bt-ink)"
+                whiteSpace="pre-wrap"
+                wordBreak="break-word"
+                maxH="56vh"
+                overflowY="auto"
+              >
+                {previewBody}
+              </Box>
+            )}
+          </ModalBody>
+        </ModalContent>
+      </Modal>
     </Stack>
   );
 }

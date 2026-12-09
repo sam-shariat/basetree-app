@@ -25,6 +25,18 @@ const nextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/agent.json",
+        destination: "/api/well-known-agent",
+      },
+      {
+        source: "/:name/llms.txt",
+        destination: "/api/agent/:name/llms.txt",
+      },
+    ];
+  },
   async headers() {
     return [
       {

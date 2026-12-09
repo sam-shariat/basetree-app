@@ -1,12 +1,23 @@
 # Handoff — BaseTree
 
-## Active Base Grant Roadmap (Planned — Execute One by One)
+## Active Task — Ready for Task 02 (`x402` Paid Agent Skills)
 
-- [ ] **Task 01 — Every Basename = Discoverable Agent (`agent.json`, MCP, `llms.txt`) + Studio AI & Skills Tab Polish** → [docs/tasks/01-basename-agent-endpoints-a2a-mcp-llms.md](tasks/01-basename-agent-endpoints-a2a-mcp-llms.md)
+_Task 01 completed and verified. Next up: Task 02 (`x402` Paid Agent Skills) or next prioritized roadmap item._
+
+## Active Base Grant Roadmap
+
+- [x] **Task 01 — Every Basename = Discoverable Agent (`agent.json`, MCP, `llms.txt`) + Studio AI & Skills Tab Polish** → [docs/tasks/01-basename-agent-endpoints-a2a-mcp-llms.md](tasks/01-basename-agent-endpoints-a2a-mcp-llms.md)
+  - [x] Extracted shared `loadProfileSnapshot` into `core/lib/ai/profileSnapshot.ts` and reused across `/api/ai/chat`, A2A, MCP, and `llms.txt`.
+  - [x] Built A2A Agent Card (`core/lib/ai/agentCard.ts`, `GET /api/agent/[name]/agent.json`, `GET /.well-known/agent.json`).
+  - [x] Built read-only per-Basename MCP JSON-RPC 2.0 server (`core/lib/ai/mcpServer.ts`, `POST /api/agent/[name]/mcp`) with IP rate limiting & zero write tools (`-32601` fail-closed).
+  - [x] Built structured `llms.txt` (`core/lib/ai/llmsTxt.ts`, `GET /api/agent/[name]/llms.txt`, Next rewrite `/:name/llms.txt`).
+  - [x] Polished Studio `ManageAiAgent.tsx` (Agent Discovery & Endpoints card with copy/preview modal + on-chain vs IPFS payload budget badge), `ManageSkills.tsx` (Obsidian `--bt-*` redesign), and `AiAssistant.tsx` (`agent.json` / `llms.txt` header pills).
+  - [x] Added 7 automated tests (`agentCard.test.ts`, `mcpServer.test.ts`, `llmsTxt.test.ts`), passed `npx tsc --noEmit` + `yarn test`, and live-verified all endpoints & routes (`HTTP 200`).
 - [ ] **Task 02 — `x402` Paid Agent Skills & Base USDC Micropayment Gating + Studio Skill Pricing Polish** → [docs/tasks/02-x402-paid-agent-skills.md](tasks/02-x402-paid-agent-skills.md)
-- [ ] **Task 03 — Autonomous Cross-Token Swap-to-Pay & Inline Basename Minting in Chat** → [docs/tasks/03-autonomous-swap-pay-and-basename-mint.md](tasks/03-autonomous-swap-pay-and-basename-mint.md)
-- [ ] **Task 04 — Base Mini App (Farcaster Mini App) & Gasless Smart Wallet Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md)
+- [ ] **Task 03 — Autonomous Cross-Token Swap-to-Pay & Native Basename Minting (`/app` + Chat, 0% Fee)** → [docs/tasks/03-autonomous-swap-pay-and-basename-mint.md](tasks/03-autonomous-swap-pay-and-basename-mint.md)
+- [ ] **Task 04 — Base Mini App (Farcaster Mini App) & Gasless Studio Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md)
 - [ ] **Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk** → [docs/tasks/05-verified-agent-intros-and-deal-desk.md](tasks/05-verified-agent-intros-and-deal-desk.md)
+- [ ] **Task 06 — BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** → [docs/tasks/06-pro-subscriptions-and-ai-metering.md](tasks/06-pro-subscriptions-and-ai-metering.md)
 
 ---
 

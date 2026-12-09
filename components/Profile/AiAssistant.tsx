@@ -1174,22 +1174,62 @@ export default function AiAssistant({
                 </Stack>
               </HStack>
 
-              {messages.length > 0 && (
-                <IconButton
-                  aria-label="Clear conversation"
-                  size="sm"
-                  variant="ghost"
-                  rounded="8px"
+              <HStack spacing={1.5}>
+                <Button
+                  as="a"
+                  href={`/api/agent/${encodeURIComponent(domainName)}/agent.json`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="xs"
+                  h="26px"
+                  px={2}
+                  rounded="7px"
+                  bg="var(--bt-bg)"
                   color="var(--bt-ink-muted)"
-                  _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
-                  icon={<RiDeleteBin6Line size={16} />}
-                  onClick={() => {
-                    stopStreaming();
-                    setMessages([]);
-                    setStatusError(null);
-                  }}
-                />
-              )}
+                  border="1px solid var(--bt-border)"
+                  fontFamily="mono"
+                  fontSize="10.5px"
+                  display={["none", "inline-flex"]}
+                  _hover={{ color: "var(--bt-ink)", borderColor: "var(--bt-accent)" }}
+                >
+                  agent.json
+                </Button>
+                <Button
+                  as="a"
+                  href={`/${encodeURIComponent(domainName)}/llms.txt`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="xs"
+                  h="26px"
+                  px={2}
+                  rounded="7px"
+                  bg="var(--bt-bg)"
+                  color="var(--bt-ink-muted)"
+                  border="1px solid var(--bt-border)"
+                  fontFamily="mono"
+                  fontSize="10.5px"
+                  display={["none", "inline-flex"]}
+                  _hover={{ color: "var(--bt-ink)", borderColor: "var(--bt-accent)" }}
+                >
+                  llms.txt
+                </Button>
+                {messages.length > 0 && (
+                  <IconButton
+                    aria-label="Clear conversation"
+                    size="sm"
+                    variant="ghost"
+                    rounded="8px"
+                    color="var(--bt-ink-muted)"
+                    _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
+                    icon={<RiDeleteBin6Line size={16} />}
+                    onClick={() => {
+                      stopStreaming();
+                      setMessages([]);
+                      setStatusError(null);
+                    }}
+                  />
+                )}
+              </HStack>
             </Flex>
           </ModalHeader>
           <ModalCloseButton
