@@ -21,6 +21,12 @@ import {
   Tooltip,
   IconButton,
   ButtonGroup,
+  HStack,
+  Tabs,
+  TabList,
+  TabPanels,
+  Tab,
+  TabPanel,
   DarkMode,
 } from "@chakra-ui/react";
 import { useTranslate } from "core/lib/hooks/use-translate";
@@ -87,6 +93,11 @@ import {
   passportAtom,
   showSkillsAtom,
   showScoreAtom,
+  showAiChatAtom,
+  aiConfigAtom,
+  showOnChainScoreAtom,
+  onchainScoreTypeAtom,
+  showSocialProfilesAtom,
   scoreTypeAtom,
 } from "core/atoms";
 import {
@@ -118,9 +129,9 @@ import {
 import NextLink from "next/link";
 
 import {
-  client,
   ConnectWalletButton,
   mainViemClient,
+  sepoliaViemClient,
   viemClient,
 } from "components/walletConnect";
 
@@ -136,22 +147,30 @@ import ManageHeader from "components/manage/ManageHeader";
 import { CustomLink, TalentPassport } from "types";
 import { getNamesForAddress } from "@base-tree/js/subgraph";
 import { generateRecordCallArray, namehash } from "@base-tree/js/utils";
-import { multicallWithNodeCheck } from "@/contracts/8453/Resolver";
-import { Resolver } from "core/utils/contracts";
-import { getContract, sendTransaction, waitForReceipt } from "thirdweb";
-import { useActiveAccount } from "thirdweb/react";
+import { useAccount, useSwitchChain, useWriteContract } from "wagmi";
+import { base, baseSepolia } from "wagmi/chains";
+import PublicResolverAbi from "@/abis/PublicResolverAbi.json";
+import { BASE_BUILDER_DATA_SUFFIX } from "@/core/lib/builderCode";
 import ManageSubnames from "components/manage/ManageSubnames";
 import { DeviceFrameset } from "react-device-frameset";
-import { base, baseSepolia } from "thirdweb/chains";
 import AccordionWrapper from "@/components/manage/AccordionWrapper";
 import ManageStylesBox from "@/components/manage/ManageStylesBox";
 import ManageLayoutBox from "@/components/manage/ManageLayoutBox";
 import { main_addresses, test_addresses } from "@/core/utils/contractAddresses";
-import { normalize, getEnsText } from "viem/ens";
+import { normalize } from "viem/ens";
+import { getBasenameOwnership, getBasenameText } from "@/core/lib/ens";
 import { createPublicClient } from "viem";
 import useUploadJsonFile from "@/core/lib/hooks/use-upload";
 import ManageSkills from "@/components/manage/ManageSkills";
-import ManageVerify from "@/components/manage/ManageVerify";
+import ManageAiAgent from "@/components/manage/ManageAiAgent";
+import ManageReceivingWallets from "@/components/manage/ManageReceivingWallets";
+import StudioAiCopilot from "@/components/manage/StudioAiCopilot";
+import { normalizeAiConfig } from "@/core/lib/ai/config";
+import {
+  parseReceivingWalletsRecord,
+  serializeReceivingWallets,
+  walletsObjectToReceivingMap,
+} from "@/core/lib/wallets";
 
 const ManagePage: NextPage = () => {
   const { t } = useTranslate();
@@ -168,8 +187,11 @@ const ManagePage: NextPage = () => {
   const network = useAtomValue(networkAtom);
   const connectedAccount = useAtomValue(connectedAccountAtom);
   const [chain, setChain] = useAtom(chainAtom);
-  const linksArray = useAtomValue(linksArrayAtom);
-  const links = useAtomValue(linksAtom);
+  const [, setSocialsArray] = useAtom(socialsArrayAtom);
+  const [, setWalletsArray] = useAtom(walletsArrayAtom);
+  const [, setLinksArray] = useAtom(linksArrayAtom);
+  const [, setLinksState] = useAtom(linksAtom);
+  const [links] = useAtom(linksAtom);
   const socials = useAtomValue(socialsArrayAtom);
   const wallets = useAtomValue(walletsArrayAtom);
   const [lineIcons, setLineIcons] = useAtom(useLineIconsAtom);
@@ -187,7 +209,11 @@ const ManagePage: NextPage = () => {
   const [showDomain, setShowDomain] = useAtom(showDomainAtom);
   const [showSkills, setShowSkills] = useAtom(showSkillsAtom);
   const [showScore, setShowScore] = useAtom(showScoreAtom);
-  const [showSocialProfiles, setShowSocialProfiles] = useAtom(showScoreAtom);
+  const [showOnChainScore, setShowOnChainScore] = useAtom(showOnChainScoreAtom);
+  const [showAiChat, setShowAiChat] = useAtom(showAiChatAtom);
+  const [aiConfig, setAiConfig] = useAtom(aiConfigAtom);
+  const [onChainScoreType, setOnChainScoreType] = useAtom(onchainScoreTypeAtom);
+  const [showSocialProfiles, setShowSocialProfiles] = useAtom(showSocialProfilesAtom);
   const [scoreType, setScoreType] = useAtom(scoreTypeAtom);
   const [headerMode, setHeaderMode] = useAtom(headerModeAtom);
   const [headerColor, setHeaderColor] = useAtom(headerColorAtom);
@@ -204,21 +230,44 @@ const ManagePage: NextPage = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const router = useRouter();
-  const domainName =
-    String(router.query.name).includes(`.${TLD}`) ||
-    String(router.query.name).includes(`.${MAIN_TLD}`)
-      ? normalize(String(router.query.name))
-      : String(router.query.name) + `.${TLD}`;
+  const rawQueryName =
+    router.isReady && router.query.name ? String(router.query.name) : "";
+  const domainName = rawQueryName
+    ? rawQueryName.toLowerCase().includes(`.${TLD}`) ||
+      rawQueryName.toLowerCase().includes(`.${MAIN_TLD}`)
+      ? normalize(rawQueryName.toLowerCase())
+      : normalize(`${rawQueryName.toLowerCase()}.${MAIN_TLD}`)
+    : "";
 
-  const isMainnet = chain === base && domainName.includes(MAIN_TLD);
+  const isMainnet = domainName.includes(MAIN_TLD);
   const addresses = isMainnet ? main_addresses : test_addresses;
   const [nftContract, setNftContract] = useAtom(nftContractAtom);
   const { colorMode } = useColorMode();
   const [mobileView, setMobileView] = useAtom(mobileViewAtom);
   const toast = useToast();
-  const account = useActiveAccount();
+  const {
+    address: accountAddress,
+    chainId: activeChainId,
+    isConnected: wagmiConnected,
+    isConnecting: wagmiConnecting,
+    isReconnecting: wagmiReconnecting,
+  } = useAccount();
+  const [hasMounted, setHasMounted] = useState(false);
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+  const effectiveAccount = accountAddress || connectedAccount;
+  const effectiveConnected = Boolean(
+    (wagmiConnected && accountAddress) || (isConnected && connectedAccount)
+  );
+  const isWaitingForWallet =
+    !hasMounted || wagmiConnecting || wagmiReconnecting;
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
   const { onCopy, hasCopied } = useClipboard(
-    String(SITE_URL + name.replace(".bst", ""))
+    typeof window !== "undefined"
+      ? `${window.location.origin}/${name.replace(".bst", "")}`
+      : `${SITE_URL}${name.replace(".bst", "")}`
   );
 
   const {
@@ -226,7 +275,7 @@ const ManagePage: NextPage = () => {
     data,
     hasError,
     uploadJsonFile,
-  } = useUploadJsonFile({ client: client });
+  } = useUploadJsonFile();
 
   //const [horizontalWallet, setHorizontalWallet] = useAtom(horizontalWalletsAtom);
 
@@ -255,6 +304,9 @@ const ManagePage: NextPage = () => {
       showSkills: showSkills,
       showScore: showScore,
       scoreType: scoreType,
+      showOnChainScore: showOnChainScore,
+      showAiChat: showAiChat,
+      onChainScoreType: onChainScoreType,
       socialProfiles: showSocialProfiles,
       headerMode: headerMode,
       headerColor: headerColor,
@@ -265,7 +317,7 @@ const ManagePage: NextPage = () => {
 
     const data = {
       name: name,
-      owner: connectedAccount,
+      owner: effectiveAccount,
       title: title,
       subtitle: subtitle,
       avatar: avatar,
@@ -275,26 +327,147 @@ const ManagePage: NextPage = () => {
       wallets: walletsObj,
       socials: socialsObj,
       styles: styles,
+      aiConfig: aiConfig,
     };
 
     return data;
   };
 
+  const unsavedCount = React.useMemo(() => {
+    if (!json || isLoading) return 0;
+    const draft = getJson();
+    const { changedRecords } = detectTextChanges(json, draft);
+    const { changedCoins, deletedCoins } = detectCoinChanges(
+      json.wallets || {},
+      draft.wallets || {}
+    );
+    const linksChanged =
+      JSON.stringify(json.links || []) !== JSON.stringify(draft.links || []);
+    const aiChanged =
+      JSON.stringify(normalizeAiConfig(json.aiConfig)) !==
+      JSON.stringify(normalizeAiConfig(draft.aiConfig));
+    const walletsChanged =
+      serializeReceivingWallets(walletsObjectToReceivingMap(json.wallets)) !==
+      serializeReceivingWallets(walletsObjectToReceivingMap(draft.wallets));
+    return (
+      changedRecords.length +
+      changedCoins.length +
+      deletedCoins.length +
+      (linksChanged ? 1 : 0) +
+      (aiChanged ? 1 : 0) +
+      (walletsChanged ? 1 : 0)
+    );
+  }, [
+    json,
+    isLoading,
+    name,
+    title,
+    subtitle,
+    avatar,
+    bio,
+    skills,
+    links,
+    socials,
+    wallets,
+    lineIcons,
+    lightMode,
+    bgColor,
+    avatarShape,
+    avatarSize,
+    socialIcons,
+    walletButtons,
+    socialButtons,
+    buttonBgColor,
+    showDomain,
+    showSkills,
+    showScore,
+    scoreType,
+    showOnChainScore,
+    showAiChat,
+    aiConfig,
+    onChainScoreType,
+    showSocialProfiles,
+    headerMode,
+    headerColor,
+    round,
+    variant,
+    font,
+  ]);
+
+  const discardChanges = () => {
+    if (!json) return;
+    const s = { ...DEFAULT_STYLES, ...(json.styles || {}) };
+    setTitle(json.title || "");
+    setSubtitle(json.subtitle || "");
+    setBio(json.bio || "");
+    setAvatar(json.avatar || "");
+    setSkills(json.skills || "");
+    setAvatarShape(s.avatarShape ?? "round");
+    setAvatarSize(s.avatarSize ?? "md");
+    setSocialIcons(s.socialIcons ?? true);
+    setSocialButtons(s.socialButtons ?? false);
+    setWalletButtons(s.walletButtons ?? true);
+    setBgColor(s.bgColor ?? BG_COLORS[0].color);
+    setLineIcons(s.lineIcons ?? false);
+    setLightMode(s.lightMode ?? BG_COLORS[0].lightMode);
+    setButtonBgColor(s.buttonBgColor ?? BUTTON_BG_COLORS[1]);
+    setShowDomain(s.showDomain ?? true);
+    setShowSkills(s.showSkills ?? true);
+    setShowScore(s.showScore ?? true);
+    setShowOnChainScore(s.showOnChainScore ?? true);
+    setShowAiChat(s.showAiChat ?? true);
+    setAiConfig(normalizeAiConfig(json.aiConfig));
+    setOnChainScoreType(s.onChainScoreType ?? "modal");
+    setScoreType(s.scoreType ?? "modal");
+    setShowSocialProfiles(s.socialProfiles ?? true);
+    setHeaderMode(s.headerMode ?? false);
+    setHeaderColor(s.headerColor ?? "#ffffff11");
+    setRound(s.round ?? BUTTON_ROUNDS[1]);
+    setVariant(s.variant ?? BUTTON_VARIANTS[3]);
+    setFont(s.font ?? FONTS[0]);
+    const restoredLinks = Array.isArray(json.links) ? [...json.links] : [];
+    setLinksArray(restoredLinks);
+    setLinksState(restoredLinks);
+    const restoredSocials = Object.entries(json.socials || {})
+      .filter(([, val]) => Boolean(val))
+      .map(([key, value]) => ({ key, value: String(value) }));
+    setSocialsArray(restoredSocials);
+    const restoredWallets = Object.entries(json.wallets || {})
+      .filter(([, val]) => Boolean(val))
+      .map(([key, value]) => ({ key, value: String(value) }));
+    setWalletsArray(restoredWallets);
+    toast({
+      status: "info",
+      title: "Changes discarded",
+      description: "Restored to your last saved on-chain state.",
+      duration: 2500,
+    });
+  };
+
   async function saveProfile() {
+    if (!accountAddress) {
+      toast({
+        status: "warning",
+        title: "Wallet not connected",
+        description: "Connect your wallet before saving changes on-chain.",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
     setIsSaving(true);
     toast({
       status: "loading",
-      title: "Saving profile to the blockchain",
-      description: "Please confirm the transaction in your wallet",
+      title: "Preparing on-chain update",
+      description: "Checking changed records for " + domainName,
       duration: null,
       isClosable: true,
     });
 
-    const newProfileData = getJson(); // Get updated profile data
-    console.log(newProfileData);
-    const currentProfileData = json; // Existing profile data from `getProfileJson`
+    const newProfileData = getJson();
+    const currentProfileData = json;
 
-    // Compare old and new profile data for changes and deletions
     const { changedRecords, deletedRecords } = detectTextChanges(
       currentProfileData,
       newProfileData
@@ -305,20 +478,33 @@ const ManagePage: NextPage = () => {
       newProfileData.wallets
     );
 
-    // Only proceed if there are changes
+    const aiConfigChanged =
+      JSON.stringify(normalizeAiConfig(currentProfileData.aiConfig)) !==
+      JSON.stringify(normalizeAiConfig(newProfileData.aiConfig));
+
+    const prevWalletsSerialized = serializeReceivingWallets(
+      walletsObjectToReceivingMap(currentProfileData.wallets)
+    );
+    const nextWalletsSerialized = serializeReceivingWallets(
+      walletsObjectToReceivingMap(newProfileData.wallets)
+    );
+    const walletsRecordChanged = prevWalletsSerialized !== nextWalletsSerialized;
+
     if (
       changedRecords.length === 0 &&
       deletedRecords.length === 0 &&
       changedCoins.length === 0 &&
       deletedCoins.length === 0 &&
       JSON.stringify(currentProfileData.links) ===
-        JSON.stringify(newProfileData.links)
+        JSON.stringify(newProfileData.links) &&
+      !aiConfigChanged &&
+      !walletsRecordChanged
     ) {
       toast.closeAll();
       toast({
         status: "info",
         title: "No changes detected",
-        description: "No updates to save.",
+        description: "Everything on-chain already matches your current edits.",
         duration: 3000,
         isClosable: true,
       });
@@ -326,9 +512,8 @@ const ManagePage: NextPage = () => {
       return;
     }
 
-    // Prepare text records to save (only changed ones)
-    let _texts: { key: string; value: string }[] = [];
-    changedRecords.map((record) =>
+    const _texts: { key: string; value: string }[] = [];
+    changedRecords.forEach((record) =>
       _texts.push({ key: record.key, value: record.value })
     );
 
@@ -337,169 +522,205 @@ const ManagePage: NextPage = () => {
       JSON.stringify(newProfileData.links)
     ) {
       let __links = JSON.stringify(newProfileData.links);
-      if (__links.length > 300) {
+      // Base L2 calldata is very cheap; keep typical link lists (< 3.5 KB) directly on-chain
+      // and only overflow large link payloads to IPFS via /api/upload
+      if (__links.length > 3500) {
+        toast.closeAll();
         toast({
-          title: "Uploading to IPFS",
-          description: "Uploading link content to IPFS to reduce gas costs",
+          title: "Uploading links to IPFS",
+          description: "Pinning large link list to IPFS before saving on-chain…",
           status: "loading",
-          duration: 5000,
+          duration: null,
           isClosable: false,
         });
-        __links = await uploadJsonFile(
+        const uploadRes = await uploadJsonFile(
           JSON.stringify(newProfileData.links),
           `links.${domainName}`
         );
-        if (hasError) {
+        if (uploadRes.error || !uploadRes.uri) {
           toast.closeAll();
           toast({
-            title: "Error on Uploading to IPFS",
+            title: "IPFS upload failed",
             description:
-              "Can not upload to IPFS, please check your network. If the problem presists, please contact support at info@basetree.xyz",
-            status: "warning",
+              uploadRes.error ||
+              "Could not upload link payload to IPFS. Check PINATA_JWT in .env.",
+            status: "error",
+            duration: 7000,
             isClosable: true,
           });
+          setIsSaving(false);
           return;
-        } else {
-          //toast.closeAll();
         }
-        console.log("Links too big", __links);
+        __links = uploadRes.uri;
       }
 
       _texts.push({ key: "xyz.basetree.links", value: __links });
     }
 
-    let _socials: string[] = [];
+    if (aiConfigChanged) {
+      let __aiPayload = JSON.stringify(normalizeAiConfig(newProfileData.aiConfig));
+      if (__aiPayload.length > 3500) {
+        toast.closeAll();
+        toast({
+          title: "Uploading AI config to IPFS",
+          description: "Pinning AI skills & tools config to IPFS before saving on-chain…",
+          status: "loading",
+          duration: null,
+          isClosable: false,
+        });
+        const uploadRes = await uploadJsonFile(
+          __aiPayload,
+          `ai.${domainName}`
+        );
+        if (uploadRes.error || !uploadRes.uri) {
+          toast.closeAll();
+          toast({
+            title: "IPFS upload failed",
+            description:
+              uploadRes.error ||
+              "Could not upload AI config to IPFS. Check PINATA_JWT in .env.",
+            status: "error",
+            duration: 7000,
+            isClosable: true,
+          });
+          setIsSaving(false);
+          return;
+        }
+        __aiPayload = uploadRes.uri;
+      }
+      _texts.push({ key: "xyz.basetree.ai", value: __aiPayload });
+    }
 
-    Object.keys(newProfileData.socials).forEach((key) => {
-      _socials.push(key);
-    });
+    if (walletsRecordChanged) {
+      _texts.push({
+        key: "xyz.basetree.wallets",
+        value: nextWalletsSerialized,
+      });
+    }
 
+    const _socials = Object.keys(newProfileData.socials);
     if (_socials.join(",") !== socialRecords) {
       _texts.push({ key: "xyz.basetree.socials", value: _socials.join(",") });
     }
 
-    // Handle deleted records
-    if (deletedRecords.length > 0) {
-      deletedRecords.map((key) => handleDeletedRecord(key));
+    const _coins: { coin: string; value: string }[] = [];
+    // Multichain receiving wallets (EVM, Solana, Bitcoin) are stored in
+    // xyz.basetree.wallets so Base L2Resolver never reverts on non-EVM coinTypes.
+    if (!isMainnet) {
+      changedCoins.forEach((coin) =>
+        _coins.push({ coin: coin.coin, value: coin.value })
+      );
     }
-
-    // Prepare coin records (order-independent)
-    let _coins: { coin: string; value: string }[] = [];
-    changedCoins.forEach((coin) =>
-      _coins.push({ coin: coin.coin, value: coin.value })
-    );
-
-    // Handle deleted coins if necessary (optional)
-    deletedCoins.forEach((key) => {
-      // Implement your logic to handle deleted coins
-      console.log(`Coin deleted: ${key}`);
-    });
 
     const options = {
       texts: _texts,
       coins: _coins,
-      clearRecords: false, // Do not clear all records, only update the changes
+      clearRecords: false,
     };
 
-    console.log(options);
-
     const hash = namehash(domainName);
-
     let data = generateRecordCallArray({
       namehash: hash,
       ...options,
     });
 
-    if (data.length === 0) data = [];
+    if (data.length === 0) {
+      toast.closeAll();
+      toast({
+        status: "info",
+        title: "No resolver updates to send",
+        duration: 3000,
+        isClosable: true,
+      });
+      setIsSaving(false);
+      return;
+    }
 
-    const tx = multicallWithNodeCheck({
-      contract: getContract({
-        client: client,
-        address: addresses.PublicResolver,
-        chain: isMainnet ? chain : baseSepolia,
-        abi: [
-          {
-            inputs: [
-              {
-                internalType: "bytes[]",
-                name: "data",
-                type: "bytes[]",
-              },
-            ],
-            name: "multicall",
-            outputs: [
-              {
-                internalType: "bytes[]",
-                name: "results",
-                type: "bytes[]",
-              },
-            ],
-            stateMutability: "nonpayable",
-            type: "function",
-          },
-        ],
-      }),
-      nodehash: hash,
-      data: data,
-    });
-
-    console.log(options);
+    const targetChain = isMainnet ? base : baseSepolia;
 
     try {
-      const { transactionHash } = await sendTransaction({
-        transaction: tx,
-        account: account!,
+      // Ensure connected wallet is on the right network (Base Mainnet 8453 or Base Sepolia 84532)
+      if (activeChainId !== targetChain.id) {
+        await switchChainAsync({ chainId: targetChain.id });
+      }
+
+      toast.closeAll();
+      toast({
+        status: "loading",
+        title: "Confirm in your wallet",
+        description: `Updating ${_texts.length + _coins.length} record(s) for ${domainName} on Base`,
+        duration: null,
+        isClosable: true,
       });
 
-      if (transactionHash) {
+      const transactionHash = await writeContractAsync({
+        address: addresses.PublicResolver as `0x${string}`,
+        abi: PublicResolverAbi,
+        functionName: "multicallWithNodeCheck",
+        args: [hash, data],
+        chainId: targetChain.id,
+        dataSuffix: BASE_BUILDER_DATA_SUFFIX,
+      });
+
+      if (!transactionHash) {
         setIsSaving(false);
-        setIsConfirming(true);
-        toast.closeAll();
-        toast({
-          status: "loading",
-          title: "Confirming changes on the blockchain",
-          description: "Please wait a few moments while your changes are saved",
-          duration: null,
-          isClosable: true,
-        });
-      } else {
         return;
       }
 
-      const receipt = await waitForReceipt({
-        client: client,
-        chain: isMainnet ? chain : baseSepolia,
-        transactionHash: transactionHash,
+      setIsSaving(false);
+      setIsConfirming(true);
+      toast.closeAll();
+      toast({
+        status: "loading",
+        title: "Confirming on Base",
+        description: "Waiting for transaction confirmation…",
+        duration: null,
+        isClosable: true,
       });
 
+      const receipt = isMainnet
+        ? await mainViemClient.waitForTransactionReceipt({
+            hash: transactionHash,
+          })
+        : await sepoliaViemClient.waitForTransactionReceipt({
+            hash: transactionHash,
+          });
+
       if (receipt.status === "success") {
+        setJson(newProfileData);
+        setSocialRecords(_socials.join(","));
         toast.closeAll();
         toast({
           status: "success",
-          title: "Save Successful",
-          description: `${name} Profile Saved Successfully. You can now view and share your profile link.`,
-          duration: null,
+          title: "Profile saved on-chain",
+          description: `${domainName} was updated in a single Base transaction.`,
+          duration: 6000,
           isClosable: true,
         });
       } else {
         toast.closeAll();
         toast({
           status: "error",
-          title: "Failed",
+          title: "Transaction reverted",
           description:
-            "There was an error saving your profile. Please try again.",
-          duration: null,
+            "The Base transaction reverted on-chain. Verify your connected wallet owns or manages this Basename.",
+          duration: 7000,
           isClosable: true,
         });
       }
-    } catch (e) {
+    } catch (e: any) {
+      console.error("saveProfile error:", e);
+      const reason =
+        e?.shortMessage ||
+        e?.reason ||
+        e?.message ||
+        "There was an error saving your profile. Please try again.";
       toast.closeAll();
       toast({
         status: "error",
-        title: "Failed",
-        description:
-          "There was an error saving your profile. Please try again.",
-        duration: null,
+        title: "Save failed",
+        description: String(reason).slice(0, 220),
+        duration: 8000,
         isClosable: true,
       });
     }
@@ -516,10 +737,15 @@ const ManagePage: NextPage = () => {
   };
 
   useEffect(() => {
+    setJson(undefined);
+    setError("");
+  }, [domainName, effectiveAccount]);
+
+  useEffect(() => {
     async function getProfileJson() {
-      if (connectedAccount && isConnected && domainName) {
+      if (effectiveAccount && effectiveConnected && domainName) {
         try {
-          if (json) {
+          if (json && json.name === domainName) {
             return;
           }
 
@@ -529,12 +755,11 @@ const ManagePage: NextPage = () => {
           let coinRecords: any = [];
           // console.log('getting nft0');
           if (isMainnet) {
-            const _subgraphRecords = await mainViemClient.getEnsText({
-              name: domainName,
-              key: "xyz.basetree.socials",
-              universalResolverAddress:
-                addresses.PublicResolver as `0x${string}`,
-            });
+            const _subgraphRecords = await getBasenameText(
+              domainName,
+              "xyz.basetree.socials",
+              addresses.PublicResolver as `0x${string}`
+            );
 
             if (_subgraphRecords) {
               subgraphRecords = {
@@ -551,7 +776,6 @@ const ManagePage: NextPage = () => {
                 coins: [],
                 texts: [
                   ...DEFAULT_RECORDS,
-                  ,
                   ...DEFAULT_BASETREE_RECORDS,
                   ...DEFAULT_SOCIAL_RECORDS,
                 ],
@@ -560,12 +784,11 @@ const ManagePage: NextPage = () => {
 
             textRecords = await Promise.all(
               subgraphRecords.texts.map(async (textKey: string) => {
-                const textValue = await mainViemClient.getEnsText({
-                  name: domainName,
-                  key: textKey,
-                  universalResolverAddress:
-                    addresses.PublicResolver as `0x${string}`,
-                });
+                const textValue = await getBasenameText(
+                  domainName,
+                  textKey,
+                  addresses.PublicResolver as `0x${string}`
+                );
                 return { key: textKey, value: textValue };
               })
             );
@@ -629,139 +852,157 @@ const ManagePage: NextPage = () => {
             variant: variant,
             font: font,
           };
+          let _aiConfig = normalizeAiConfig(null);
 
           coinRecords.map((coin: any) => {
             _wallets[coin.value.name] = coin.value.value;
           });
 
-          textRecords.map(async (text: any) => {
-            if (!text) return;
-            if (!text.value) return;
-            if (getSocialTitle(text.key) !== undefined) {
-              _socials[text.key] = text.value;
-            }
+          await Promise.all(
+            textRecords.map(async (text: any) => {
+              if (!text) return;
+              if (!text.value) return;
+              if (getSocialTitle(text.key) !== undefined) {
+                _socials[text.key] = text.value;
+              }
 
-            if (text.key === "xyz.basetree.links") {
-              if (text.value.includes("ipfs://")) {
-                const links_result = await axios.get(
-                  IPFS_URLS[0] + text.value?.slice(7)
-                );
-                if (links_result.status === 200) {
-                  let __links: CustomLink[] = links_result.data;
-                  __links.map((lnk) => {
-                    _links.push(lnk);
-                  });
+              if (text.key === "xyz.basetree.links") {
+                if (text.value.includes("ipfs://")) {
+                  const cidPath = text.value.slice(7);
+                  for (const gateway of IPFS_URLS) {
+                    try {
+                      const links_result = await axios.get(gateway + cidPath);
+                      if (links_result.status === 200 && Array.isArray(links_result.data)) {
+                        links_result.data.forEach((lnk: CustomLink) => {
+                          _links.push(lnk);
+                        });
+                        break;
+                      }
+                    } catch {
+                      // Try next IPFS gateway
+                    }
+                  }
+                } else {
+                  try {
+                    const __links: CustomLink[] = JSON.parse(text.value);
+                    if (Array.isArray(__links)) {
+                      __links.forEach((lnk) => {
+                        _links.push(lnk);
+                      });
+                    }
+                  } catch {
+                    // Ignore malformed JSON links record
+                  }
                 }
               } else {
-                let __links: CustomLink[] = JSON.parse(text.value);
-                __links.map((lnk) => {
-                  _links.push(lnk);
-                });
+                if (
+                  text.key === "url" ||
+                  text.key === "url2" ||
+                  text.key === "url3"
+                ) {
+                  _links.push({
+                    type: "simple link",
+                    url: text.value,
+                    content: "",
+                    title: beautifyUrl(text.value),
+                    image: "",
+                  });
+                }
               }
-            } else {
-              if (
-                text.key === "url" ||
-                text.key === "url2" ||
-                text.key === "url3"
-              ) {
-                _links.push({
-                  type: "simple link",
-                  url: text.value,
-                  content: "",
-                  title: beautifyUrl(text.value),
-                  image: "",
-                });
+
+              if (text.key === "avatar") {
+                _avatar = text.value;
               }
-            }
 
-            // if (text.key === "frames") {
-            //   text.value.split("|").map((frameUrl: string, ind: number) => {
-            //     _links.push({
-            //       type: "farcaster frame",
-            //       url: frameUrl,
-            //       content: "",
-            //       title: `Frame ${ind + 1}`,
-            //       image: "",
-            //     });
-            //   });
-            // }
+              if (text.key === "display") {
+                _title = text.value;
+              }
 
+              if (text.key === "location") {
+                _subtitle = text.value;
+              }
 
-            // if(String(text.key).indexOf("url") === 0){
-            //   _links.push({title: 'Website', url: text.value, type: 'simple link', image:'',content:'',styles:{size:'md'}});
-            // }
+              if (text.key === "description") {
+                _bio = text.value;
+              }
 
-            if (text.key === "avatar") {
-              _avatar = text.value;
-            }
+              if (text.key === "keywords") {
+                _skills = text.value;
+              }
 
-            if (text.key === "display") {
-              _title = text.value;
-            }
+              if (text.key === "notice") {
+                _notice = text.value;
+              }
 
-            if (text.key === "location") {
-              _subtitle = text.value;
-            }
+              if (text.key === "xyz.basetree.styles") {
+                try {
+                  _styles = { ...DEFAULT_STYLES, ...JSON.parse(text.value) };
+                } catch {
+                  _styles = { ...DEFAULT_STYLES };
+                }
+              }
 
-            if (text.key === "description") {
-              _bio = text.value;
-            }
+              if (text.key === "xyz.basetree.wallets") {
+                const parsedWallets = parseReceivingWalletsRecord(text.value);
+                if (parsedWallets.evm) _wallets.evm = parsedWallets.evm;
+                if (parsedWallets.solana) _wallets.solana = parsedWallets.solana;
+                if (parsedWallets.bitcoin) _wallets.bitcoin = parsedWallets.bitcoin;
+              }
 
-            if (text.key === "keywords") {
-              _skills = text.value;
-            }
-
-            if (text.key === "notice") {
-              _notice = text.value;
-            }
-
-            if (text.key === "xyz.basetree.styles") {
-              _styles = {...DEFAULT_STYLES,...JSON.parse(text.value)};
-            }
-          });
-
-          const talent_passport_options = {
-            "X-API-KEY": process.env.NEXT_PUBLIC_TALENT_API,
-          };
-
-          const talent_passport_results = await axios.get(
-            `${TALENT_PASSPORTS_API}/${connectedAccount}`,
-            { headers: talent_passport_options }
+              if (text.key === "xyz.basetree.ai") {
+                if (text.value.includes("ipfs://")) {
+                  const cidPath = text.value.slice(7);
+                  for (const gateway of IPFS_URLS) {
+                    try {
+                      const aiRes = await axios.get(gateway + cidPath);
+                      if (aiRes.status === 200 && aiRes.data) {
+                        _aiConfig = normalizeAiConfig(aiRes.data);
+                        break;
+                      }
+                    } catch {
+                      // try next gateway
+                    }
+                  }
+                } else {
+                  try {
+                    _aiConfig = normalizeAiConfig(JSON.parse(text.value));
+                  } catch {
+                    // fallback to default
+                  }
+                }
+              }
+            })
           );
 
-          if (talent_passport_results.status === 200) {
-            _passport = talent_passport_results.data.passport;
-            const passport_credentials_results = await axios.get(
-              `${PASSPORT_CREDENTIALS_API}?passport_id=${_passport.passport_id}`,
-              { headers: talent_passport_options }
-            );
-            console.log(passport_credentials_results);
-            if (passport_credentials_results.status === 200) {
-              _passport.credentials =
-                passport_credentials_results.data.passport_credentials;
-            } else {
-              _passport.credentials = [];
-            }
-          }
+          // Talent Protocol v2 API was shut down; skip dead endpoint call
+          _passport = null;
 
-          let _owner: string | null = "";
+          let _owner: string | null = null;
+          let _manager: string | null = null;
+          let _canManage = false;
 
           if (isMainnet) {
-            _owner = await mainViemClient.getEnsAddress({
-              name: domainName,
-              universalResolverAddress:
-                addresses.PublicResolver as `0x${string}`,
-            });
+            const ownership = await getBasenameOwnership(
+              domainName,
+              effectiveAccount
+            );
+            _owner = ownership.nftOwner ?? ownership.registryOwner ?? ownership.resolvedAddress;
+            _manager = ownership.registryOwner ?? ownership.nftOwner;
+            _canManage = ownership.canManage;
+
+            if (!_owner) {
+              setError(`${domainName} was not found on Base Mainnet.`);
+              setIsLoading(false);
+              return;
+            }
           } else {
             // @ts-ignore: Unreachable code error
             const nfts = await getNamesForAddress(viemClient, {
-              address: connectedAccount! as `0x${string}`,
+              address: effectiveAccount! as `0x${string}`,
               filter: {
                 searchString: domainName.slice(0, domainName.indexOf(".bst")),
               },
             });
-
-            _owner = nfts[0].wrappedOwner;
 
             if (nfts.length === 0) {
               setError(
@@ -770,26 +1011,28 @@ const ManagePage: NextPage = () => {
               setIsLoading(false);
               return;
             }
+
+            _owner = nfts[0].wrappedOwner;
+            _manager = nfts[0].wrappedOwner;
+            _canManage =
+              String(_owner).toLowerCase() === effectiveAccount.toLowerCase();
           }
 
           const nftJson: any = {
             info: {
               owner: _owner,
-              manager: _owner,
+              manager: _manager,
             },
             name: domainName,
           };
 
-          if (
-            String(nftJson.info.owner).toLowerCase() !==
-              connectedAccount.toLowerCase() ||
-            String(nftJson.info.manager).toLowerCase() !==
-              connectedAccount.toLowerCase()
-          ) {
+          if (!_canManage) {
             setError(
               `You (${truncAddress(
-                connectedAccount
-              )}) don't have permission to manage this NFT`
+                effectiveAccount
+              )}) don't have permission to manage ${domainName}. Connected owner: ${truncAddress(
+                String(_manager || _owner)
+              )}`
             );
             setIsLoading(false);
             return;
@@ -811,6 +1054,7 @@ const ManagePage: NextPage = () => {
             wallets: _wallets,
             socials: _socials,
             styles: _styles,
+            aiConfig: _aiConfig,
           });
 
           if(_skills === ''){
@@ -848,6 +1092,15 @@ const ManagePage: NextPage = () => {
           setShowDomain(_styles.showDomain ?? true);
           setShowSkills(_styles.showSkills ?? true);
           setShowScore(_styles.showScore ?? true);
+          setShowOnChainScore(_styles.showOnChainScore ?? true);
+          setShowAiChat(_styles.showAiChat ?? true);
+          setAiConfig(_aiConfig);
+          setWalletsArray(
+            Object.entries(_wallets)
+              .filter(([, v]) => Boolean(v))
+              .map(([key, value]) => ({ key, value: String(value) }))
+          );
+          setOnChainScoreType(_styles.onChainScoreType ?? "modal");
           setScoreType(_styles.scoreType ?? "direct");
           setShowSocialProfiles(_styles.socialProfiles ?? true);
           setHeaderMode(_styles.headerMode);
@@ -907,7 +1160,7 @@ const ManagePage: NextPage = () => {
       }
     }
     getProfileJson();
-  }, [connectedAccount, isConnected, network, nftContract, domainName]);
+  }, [effectiveAccount, effectiveConnected, network, nftContract, domainName]);
 
   return (
     <>
@@ -931,265 +1184,497 @@ const ManagePage: NextPage = () => {
         />
       </Head>
 
-      {isConnected ? (
-        <Box width="100%" bg={colorMode === "dark" ? "var(--dark)" : "white"}>
-          <Container
-            as="main"
-            maxW="full"
-            display="grid"
-            key={"name-base-tree-main"}
-            placeContent={[
-              "center",
-              "center",
-              "center",
-              "center",
-              "start",
-              "start",
-            ]}
-            placeItems={["start"]}
-            h="100vh"
+      {isWaitingForWallet && !effectiveConnected ? (
+        <Center minH="100vh" bg="var(--bt-bg)" gap={3}>
+          <Spinner size="md" color="var(--bt-accent)" />
+          <Text fontSize="15px" color="var(--bt-ink-muted)">
+            Restoring wallet session…
+          </Text>
+        </Center>
+      ) : effectiveConnected ? (
+        <Flex
+          direction="column"
+          minH="100vh"
+          h={["auto", "auto", "auto", "auto", "100vh"]}
+          overflow={["visible", "visible", "visible", "visible", "hidden"]}
+          w="100%"
+          bg="var(--bt-bg)"
+        >
+          {/* Top Studio Workspace Bar */}
+          <Flex
+            as="header"
+            h="64px"
+            px={[4, 6]}
+            align="center"
+            justify="space-between"
+            bg="var(--bt-surface)"
+            borderBottom="1px solid var(--bt-border)"
+            flexShrink={0}
+            gap={3}
           >
-            {error ? (
-              <Center my={20} gap={6} flexDirection={"column"} w={"100%"}>
-                <Text>{error}</Text>
-                <ConnectWalletButton />
-              </Center>
-            ) : (
-              <Flex w={"100%"}>
-                {!isLoading && json ? (
-                  <Flex
-                    gap={[4, 4, 4, 4, 6]}
-                    justify={"space-between"}
-                    w={"100%"}
+            <HStack spacing={3} minW={0}>
+              <Button
+                as={NextLink}
+                href="/names"
+                size="sm"
+                h="36px"
+                px={3}
+                rounded="9px"
+                bg="var(--bt-bg)"
+                color="var(--bt-ink)"
+                border="1px solid var(--bt-border-strong)"
+                fontSize="13px"
+                fontWeight="600"
+                leftIcon={<LinkIcon type="RiArrowLeftLine" size={16} />}
+                _hover={{ bg: "var(--bt-surface-2)" }}
+              >
+                {notMobile ? "My Basenames" : "Back"}
+              </Button>
+
+              <Box
+                px={3}
+                py={1}
+                rounded="full"
+                bg="var(--bt-bg)"
+                border="1px solid var(--bt-border)"
+                fontFamily="mono"
+                fontSize="13px"
+                fontWeight="700"
+                color="var(--bt-ink)"
+                noOfLines={1}
+              >
+                {(name || domainName || "").replace(".bst", "")}
+              </Box>
+
+              {unsavedCount > 0 && (
+                <HStack spacing={2} display={["none", "none", "flex"]}>
+                  <Box
+                    px={2.5}
+                    py={0.5}
+                    rounded="full"
+                    bg="rgba(0, 82, 255, 0.16)"
+                    border="1px solid rgba(0, 82, 255, 0.4)"
+                    fontFamily="mono"
+                    fontSize="11px"
+                    color="#78A6FF"
                   >
-                    <Flex
-                      my={4}
-                      direction={"column"}
-                      gap={2}
-                      borderRadius={12}
-                      width={[
-                        "100vw",
-                        "100vw",
-                        "xl",
-                        "2xl",
-                        mobileView ? "2xl" : "xl",
-                        "3xl",
-                      ]}
-                      backgroundColor={
-                        colorMode === "light" ? "white" : "blackAlpha.600"
+                    {unsavedCount} unsaved
+                  </Box>
+                  <Button
+                    size="xs"
+                    h="26px"
+                    px={2.5}
+                    rounded="7px"
+                    bg="transparent"
+                    color="var(--bt-ink-muted)"
+                    border="1px solid var(--bt-border)"
+                    fontSize="12px"
+                    _hover={{ color: "var(--bt-ink)", bg: "var(--bt-bg)" }}
+                    onClick={discardChanges}
+                  >
+                    Discard
+                  </Button>
+                </HStack>
+              )}
+            </HStack>
+
+            <HStack spacing={2}>
+              {!isLoading && json && (
+                <>
+                  <StudioAiCopilot
+                    domainName={name || domainName}
+                    draftProfile={getJson()}
+                  />
+
+                  <Tooltip
+                    label={hasCopied ? "Copied!" : "Copy profile URL"}
+                    hasArrow
+                  >
+                    <IconButton
+                      onClick={onCopy}
+                      size="sm"
+                      h="36px"
+                      w="36px"
+                      rounded="9px"
+                      bg="var(--bt-bg)"
+                      border="1px solid var(--bt-border)"
+                      color="var(--bt-ink)"
+                      _hover={{ bg: "var(--bt-surface-2)" }}
+                      aria-label={`copy-${name}-address`}
+                      icon={
+                        hasCopied ? (
+                          <LinkIcon type="RiCheckDoubleFill" size={16} />
+                        ) : (
+                          <LinkIcon type="RiFileCopyLine" size={16} />
+                        )
                       }
-                      justify={"space-between"}
-                      h={notMobileH ? "96vh" : "96vh"}
-                      p={3}
+                    />
+                  </Tooltip>
+
+                  <Button
+                    as={NextLink}
+                    href={`/${(name || domainName).replace(".bst", "")}`}
+                    target="_blank"
+                    size="sm"
+                    h="36px"
+                    px={3.5}
+                    rounded="9px"
+                    bg="var(--bt-bg)"
+                    color="var(--bt-ink)"
+                    border="1px solid var(--bt-border)"
+                    fontSize="13px"
+                    fontWeight="600"
+                    display={["none", "inline-flex"]}
+                    leftIcon={<LinkIcon type="RiExternalLinkLine" size={15} />}
+                    _hover={{ bg: "var(--bt-surface-2)" }}
+                  >
+                    Open
+                  </Button>
+
+                  <Box display={["none", "none", "block"]}>
+                    <ShareButton
+                      name={name}
+                      url={SITE_URL + name.replace(".bst", "")}
+                    />
+                  </Box>
+
+                  {desktop && (
+                    <Tooltip
+                      label={mobileView ? "Switch to desktop preview" : "Switch to mobile preview"}
+                      hasArrow
                     >
-                      <Stack>
-                        <ManageHeader />
-                        <Flex
-                          direction={"column"}
-                          maxHeight={notMobileH ? "77vh" : "72vh"}
-                          overflow={"auto"}
-                          w={"100%"}
-                          className="noscroll"
-                          gap={4}
-                          rounded={"lg"}
-                        >
-                          {/* <ProfileCompletion /> */}
+                      <IconButton
+                        size="sm"
+                        h="36px"
+                        w="36px"
+                        rounded="9px"
+                        bg="var(--bt-bg)"
+                        border="1px solid var(--bt-border)"
+                        color="var(--bt-ink)"
+                        _hover={{ bg: "var(--bt-surface-2)" }}
+                        aria-label="Toggle preview width"
+                        onClick={() => setMobileView(!mobileView)}
+                        icon={
+                          mobileView ? (
+                            <LinkIcon type="RiComputerLine" size={16} />
+                          ) : (
+                            <LinkIcon type="RiSmartphoneLine" size={16} />
+                          )
+                        }
+                      />
+                    </Tooltip>
+                  )}
 
-                          {/* <BtcAddressInput />
-                        <EthAddressInput /> */}
-                          {/* {account && json && <div>
-                              <ChatUIProvider theme={darkChatTheme}>
-                                <ChatView
-                                  chatId="0xBFd210db795A9Ac48D0C3be2a74232BE44144E84"
-                                  limit={10}
-                                  isConnected={true}
-                                  verificationFailModalPosition={
-                                    "RELATIVE"
-                                  }
-                                />
-                              </ChatUIProvider>
-                            </div>} */}
-                          <AccordionWrapper
-                            title="Profile Info"
-                            icon="RiProfileLine"
-                          >
-                            <>
-                              <TitleInput />
-                              <EditAvatar />
-                              <CropAvatar />
-                              <BioTextInput />
-                              <ManageSkills />
-                            </>
-                          </AccordionWrapper>
+                  <Button
+                    size="sm"
+                    h="36px"
+                    px={4}
+                    rounded="9px"
+                    bg={unsavedCount > 0 ? "var(--bt-accent)" : "var(--bt-surface-2)"}
+                    color={unsavedCount > 0 ? "#FFFFFF" : "var(--bt-ink-muted)"}
+                    border="1px solid"
+                    borderColor={
+                      unsavedCount > 0 ? "var(--bt-accent)" : "var(--bt-border)"
+                    }
+                    fontSize="13.5px"
+                    fontWeight="600"
+                    className="save"
+                    leftIcon={<LinkIcon type="RiSave2Line" size={16} />}
+                    isLoading={isSaving || isConfirming}
+                    isDisabled={isLoading || isSaving || isConfirming || unsavedCount === 0}
+                    loadingText={isSaving ? "Saving…" : "Confirming…"}
+                    onClick={saveProfile}
+                    _hover={{
+                      bg:
+                        unsavedCount > 0
+                          ? "var(--bt-accent-hover)"
+                          : "var(--bt-surface-2)",
+                    }}
+                  >
+                    {unsavedCount > 0 ? "Save on-chain" : "Saved"}
+                  </Button>
+                </>
+              )}
+            </HStack>
+          </Flex>
 
-                          {/* <ManageSubnames /> */}
-                          {/* <ManageWallets json={json} /> */}
-                          <ManageLinks json={json} />
-                          <ManageSocials json={json} />
-                          <AccordionWrapper title="Styles" icon="RiPaletteLine">
-                            <ManageStylesBox />
-                          </AccordionWrapper>
+          {/* Studio Body */}
+          {error ? (
+            <Center flex="1" px={6} py={16}>
+              <Stack
+                maxW="480px"
+                w="100%"
+                p={8}
+                spacing={5}
+                rounded="16px"
+                bg="var(--bt-surface)"
+                border="1px solid var(--bt-border-strong)"
+                textAlign="center"
+                align="center"
+              >
+                <Heading
+                  as="h1"
+                  fontFamily="heading"
+                  fontSize="20px"
+                  fontWeight="600"
+                  color="var(--bt-ink)"
+                >
+                  Unable to manage {domainName}
+                </Heading>
+                <Text fontSize="14.5px" color="var(--bt-ink-muted)">
+                  {error}
+                </Text>
+                <HStack spacing={3}>
+                  <Button
+                    as={NextLink}
+                    href="/names"
+                    h="40px"
+                    px={4}
+                    rounded="10px"
+                    bg="var(--bt-bg)"
+                    color="var(--bt-ink)"
+                    border="1px solid var(--bt-border-strong)"
+                    fontSize="14px"
+                  >
+                    Back to My Basenames
+                  </Button>
+                  <ConnectWalletButton />
+                </HStack>
+              </Stack>
+            </Center>
+          ) : !isLoading && json ? (
+            <Flex
+              flex="1"
+              minH={0}
+              direction={["column", "column", "column", "column", "row"]}
+              overflow={["visible", "visible", "visible", "visible", "hidden"]}
+            >
+              {/* Left Pane: Flat 4-Tab Editor */}
+              <Flex
+                direction="column"
+                w={["100%", "100%", "100%", "100%", "54%"]}
+                maxW={["100%", "100%", "100%", "100%", "760px"]}
+                h={["auto", "auto", "auto", "auto", "100%"]}
+                borderRight={["none", "none", "none", "none", "1px solid var(--bt-border)"]}
+                bg="var(--bt-bg)"
+                minH={0}
+              >
+                <Tabs
+                  variant="unstyled"
+                  display="flex"
+                  flexDirection="column"
+                  h="100%"
+                  minH={0}
+                >
+                  <TabList
+                    px={[4, 6]}
+                    pt={4}
+                    pb={3}
+                    gap={2}
+                    borderBottom="1px solid var(--bt-border)"
+                    bg="var(--bt-bg)"
+                    flexShrink={0}
+                    overflowX="auto"
+                  >
+                    {["Profile", "AI Agent", "Blocks", "Socials & Wallets", "Design"].map((label) => (
+                      <Tab
+                        key={label}
+                        h="38px"
+                        px={4}
+                        rounded="9px"
+                        fontSize="14px"
+                        fontWeight="600"
+                        color="var(--bt-ink-muted)"
+                        bg="var(--bt-surface)"
+                        border="1px solid var(--bt-border)"
+                        _selected={{
+                          color: "#FFFFFF",
+                          bg: "var(--bt-accent)",
+                          borderColor: "var(--bt-accent)",
+                        }}
+                        _hover={{ color: "var(--bt-ink)" }}
+                      >
+                        {label}
+                      </Tab>
+                    ))}
+                  </TabList>
 
-                          <AccordionWrapper title="Layout" icon="RiLayoutLine">
-                            <ManageLayoutBox />
-                          </AccordionWrapper>
-
-                          <ManageVerify />
-                        </Flex>
+                  <TabPanels
+                    flex="1"
+                    minH={0}
+                    overflowY="auto"
+                    px={[4, 6]}
+                    py={5}
+                  >
+                    <TabPanel p={0}>
+                      <Stack spacing={4}>
+                        <TitleInput />
+                        <EditAvatar />
+                        <CropAvatar />
+                        <BioTextInput />
+                        <ManageSkills />
                       </Stack>
-                      <Flex gap={2} justify={"stretch"}>
-                        <AddModal type={"square"} />
-                        {!isLoading && json && (
-                          <PreviewModal
-                            json={getJson()}
-                            onSave={saveProfile}
-                          />
-                        )}
+                    </TabPanel>
 
-                        <DarkMode>
-                          <Button
-                            gap={2}
-                            borderRadius={12}
-                            colorScheme="gray"
-                            flexDirection={"column"}
-                            w={"100%"}
-                            className="save"
-                            height="72px"
-                            isLoading={isSaving || isConfirming}
-                            isDisabled={isLoading || isSaving || isConfirming}
-                            loadingText={
-                              isSaving
-                                ? "Saving..."
-                                : isConfirming
-                                ? "Confirming..."
-                                : ""
-                            }
-                            onClick={saveProfile}
+                    <TabPanel p={0}>
+                      <ManageAiAgent />
+                    </TabPanel>
+
+                    <TabPanel p={0}>
+                      <Stack spacing={4}>
+                        <ManageLinks json={json} />
+                      </Stack>
+                    </TabPanel>
+
+                    <TabPanel p={0}>
+                      <Stack spacing={4}>
+                        <ManageReceivingWallets defaultEvmAddress={effectiveAccount} />
+                        <ManageSocials json={json} />
+                      </Stack>
+                    </TabPanel>
+
+                    <TabPanel p={0}>
+                      <Stack spacing={6}>
+                        <Stack spacing={3}>
+                          <Text
+                            fontFamily="mono"
+                            fontSize="11px"
+                            textTransform="uppercase"
+                            letterSpacing="0.08em"
+                            color="var(--bt-ink-muted)"
                           >
-                            <LinkIcon type="RiSave2Line" />
-                            Save
-                          </Button>
-                        </DarkMode>
-                      </Flex>
-                    </Flex>
-                    {isLoaded && json && desktop && (
-                      <Flex my={4} position={"fixed"} top={0} right={8}>
-                        <Center
-                          rounded={"2xl"}
-                          w={"90%"}
-                          borderRadius={0}
-                          px={"5%"}
-                          zIndex={10}
-                          top={6}
-                          right={6}
-                          backgroundColor={"auto"}
-                          backdropFilter="auto"
-                          backdropBlur={"8px"}
-                          position={"absolute"}
-                          py={2}
-                          gap={3}
-                          h={"60px"}
-                          transition={'"all 1s ease"'}
-                          alignItems={"center"}
-                          p={2}
-                        >
-                          <ButtonGroup isAttached>
-                            <Tooltip
-                              borderRadius={4}
-                              label={
-                                <Text p={2}>
-                                  {hasCopied ? "Copied" : "Copy"} Basetree URL
-                                </Text>
-                              }
-                              color="white"
-                              bgColor={"black"}
-                              hasArrow
-                            >
-                              <IconButton
-                                onClick={onCopy}
-                                roundedRight={0}
-                                variant="outline"
-                                aria-label={`copy-${name}-address`}
-                              >
-                                {hasCopied ? (
-                                  <LinkIcon
-                                    type="RiCheckDoubleFill"
-                                    size={22}
-                                  />
-                                ) : (
-                                  <LinkIcon type="RiFileCopyLine" size={22} />
-                                )}
-                              </IconButton>
-                            </Tooltip>
-                            <Button
-                              as={NextLink}
-                              href={`${SITE_URL}${name.replace(".bst", "")}`}
-                              target="_blank"
-                              bgColor={"dark.600"}
-                              roundedLeft={0}
-                              variant={"outline"}
-                              gap={2}
-                              display={"flex"}
-                            >
-                              <LinkIcon type="RiExternalLinkLine" size={22} />
-                              {"open"}
-                            </Button>
-                          </ButtonGroup>
-                          <ShareButton
-                            name={name}
-                            url={SITE_URL + name.replace(".bst", "")}
-                          />
-                          <Tooltip
-                            borderRadius={4}
-                            label={
-                              <Text p={2}>
-                                {mobileView ? "Desktop View" : "Mobile View"}
-                              </Text>
-                            }
-                            color="white"
-                            bgColor={"black"}
-                            hasArrow
+                            Theme &amp; Colors
+                          </Text>
+                          <ManageStylesBox />
+                        </Stack>
+                        <Stack spacing={3} pt={2} borderTop="1px solid var(--bt-border)">
+                          <Text
+                            fontFamily="mono"
+                            fontSize="11px"
+                            textTransform="uppercase"
+                            letterSpacing="0.08em"
+                            color="var(--bt-ink-muted)"
                           >
-                            <Button
-                              gap={2}
-                              variant={"outline"}
-                              onClick={() => {
-                                setMobileView(!mobileView);
-                              }}
-                            >
-                              {mobileView ? (
-                                <LinkIcon type="RiComputerLine" size={22} />
-                              ) : (
-                                <LinkIcon type="RiSmartphoneLine" size={22} />
-                              )}
-                            </Button>
-                          </Tooltip>
-                        </Center>
-                        <DeviceFrameset
-                          device={"iPhone 5s"}
-                          color={colorMode === "dark" ? "black" : "silver"}
-                          width={mobileView ? 410 : 620}
-                          // @ts-ignore: Unreachable code error
-                          height={"84vh"}
-                        >
-                          <Preview json={getJson()} />
-                        </DeviceFrameset>
-                      </Flex>
-                    )}
+                            Layout &amp; Visibility
+                          </Text>
+                          <ManageLayoutBox />
+                        </Stack>
+                      </Stack>
+                    </TabPanel>
+                  </TabPanels>
+                </Tabs>
+
+                {/* Mobile-only bottom preview bar */}
+                {!desktop && (
+                  <Flex
+                    p={3}
+                    gap={2}
+                    bg="var(--bt-surface)"
+                    borderTop="1px solid var(--bt-border)"
+                    position="sticky"
+                    bottom={0}
+                    zIndex={20}
+                  >
+                    <PreviewModal json={getJson()} onSave={saveProfile} />
                   </Flex>
-                ) : (
-                  <Center w={"96%"} minH="94vh" position={"absolute"}>
-                    <Spinner size="lg" />
-                  </Center>
                 )}
               </Flex>
-            )}
-          </Container>
-        </Box>
+
+              {/* Right Pane: Viewport-Fitted Live Preview (Desktop xl+) */}
+              {isLoaded && desktop && (
+                <Center
+                  flex="1"
+                  h="100%"
+                  p={6}
+                  bg="radial-gradient(circle at 50% 0%, rgba(0, 82, 255, 0.08), transparent 60%)"
+                  overflow="hidden"
+                >
+                  <Flex
+                    direction="column"
+                    w={mobileView ? "390px" : "100%"}
+                    maxW={mobileView ? "390px" : "660px"}
+                    h="100%"
+                    maxH="calc(100vh - 112px)"
+                    rounded={mobileView ? "32px" : "18px"}
+                    border="1px solid var(--bt-border-strong)"
+                    bg="var(--bt-surface)"
+                    boxShadow="0 28px 80px rgba(0, 0, 0, 0.55)"
+                    overflow="hidden"
+                    transition="width 0.25s ease, max-width 0.25s ease, border-radius 0.25s ease"
+                  >
+                    {/* Sleek modern viewport chrome */}
+                    <Flex
+                      h="36px"
+                      px={4}
+                      align="center"
+                      justify="space-between"
+                      bg="rgba(16, 21, 30, 0.96)"
+                      borderBottom="1px solid var(--bt-border)"
+                      flexShrink={0}
+                    >
+                      <HStack spacing={1.5}>
+                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                      </HStack>
+                      <Text
+                        fontFamily="mono"
+                        fontSize="11px"
+                        color="var(--bt-ink-muted)"
+                        noOfLines={1}
+                      >
+                        {SITE_URL_SHORT}/{(name || domainName).replace(".bst", "")}
+                      </Text>
+                      <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
+                        {mobileView ? "390px" : "Desktop"}
+                      </Text>
+                    </Flex>
+
+                    <Box flex="1" minH={0} overflowY="auto" className="noscroll">
+                      <Preview json={getJson()} />
+                    </Box>
+                  </Flex>
+                </Center>
+              )}
+            </Flex>
+          ) : (
+            <Center flex="1" gap={3}>
+              <Spinner size="md" color="var(--bt-accent)" />
+              <Text fontSize="15px" color="var(--bt-ink-muted)">
+                Loading {domainName || "Basename"} records from Base…
+              </Text>
+            </Center>
+          )}
+        </Flex>
       ) : (
-        <Center my={8} flexDirection="column" minH="100vh">
-          <Text my={4}>Please Connect Your Wallet</Text>
-          <ConnectWalletButton />
+        <Center minH="100vh" bg="var(--bt-bg)" px={6}>
+          <Stack
+            maxW="420px"
+            w="100%"
+            p={8}
+            spacing={4}
+            rounded="16px"
+            bg="var(--bt-surface)"
+            border="1px solid var(--bt-border-strong)"
+            textAlign="center"
+            align="center"
+          >
+            <Heading
+              as="h1"
+              fontFamily="heading"
+              fontSize="22px"
+              fontWeight="600"
+              color="var(--bt-ink)"
+            >
+              Connect your wallet
+            </Heading>
+            <Text fontSize="14.5px" color="var(--bt-ink-muted)">
+              Connect the wallet that owns or manages {domainName || "this Basename"} to edit its on-chain profile.
+            </Text>
+            <Box pt={1}>
+              <ConnectWalletButton title="Connect Wallet" />
+            </Box>
+          </Stack>
         </Center>
       )}
     </>

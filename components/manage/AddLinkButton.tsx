@@ -58,7 +58,6 @@ import {
   useLineIconsAtom,
 } from "core/atoms";
 import { capFirstLetter, setOrderInCustomLinks } from "core/utils";
-import { useStorageUpload } from "@thirdweb-dev/react";
 import { LinkIcon } from "components/logos";
 import { ImageLink, Link } from "components/Profile";
 import AddNFTAvatar from "./AddNFTAvatar";
@@ -81,7 +80,6 @@ import ManageNftSlider from "./ManageNftSlider";
 import ManageEmbedLink from "./ManageEmbedLink";
 import ManageBlock from "./ManageBlock";
 import useUploadJsonFile from "core/lib/hooks/use-upload";
-import { client } from "components/walletConnect";
 import ManagePSNProfile from "./ManagePSNProfile";
 import ManageSwapBox from "./ManageSwapBox";
 import ManageTokenChart from "./ManageTokenChart";
@@ -115,9 +113,7 @@ export default function AddLinkButton() {
   const [styles, setStyles] = useState<Styles>({});
   const reg = AVAILABLE_LINKS.find((e) => e.type === type)?.reg ?? "";
   const toast = useToast();
-  const { isLoading, data, hasError, uploadJsonFile } = useUploadJsonFile({
-    client: client,
-  });
+  const { isLoading, data, hasError, uploadJsonFile } = useUploadJsonFile();
 
   useEffect(() => {
     if (_open) {
@@ -135,7 +131,7 @@ export default function AddLinkButton() {
 
   const addToLinks = async () => {
     let __content = content;
-    if (content.length > 300) {
+    if (content && content.length > 2000 && !content.startsWith("ipfs://")) {
       toast({
         title: "Uploading to IPFS",
         description: "Uploading link content to IPFS to reduce gas costs",
@@ -143,24 +139,23 @@ export default function AddLinkButton() {
         duration: null,
         isClosable: false,
       });
-      __content = await uploadJsonFile(
+      const uploadRes = await uploadJsonFile(
         JSON.stringify(content),
         title.replaceAll(" ", "-")
       );
-      if (hasError) {
-        toast.closeAll();
+      toast.closeAll();
+      if (uploadRes.error || !uploadRes.uri) {
         toast({
-          title: "Error on Uploading to IPFS",
+          title: "IPFS upload failed",
           description:
-            `Can not upload to IPFS, please check your network. If the problem presists, please contact ${EMAIL_URL.replace("mailto:","")}`,
-          status: "warning",
+            uploadRes.error || "Could not upload link content to IPFS.",
+          status: "error",
+          duration: 6000,
           isClosable: true,
         });
         return;
-      } else {
-        toast.closeAll();
       }
-      //console.log("Link too bug", __content);
+      __content = uploadRes.uri;
     }
     let _newLinksArray = [
       {
@@ -242,20 +237,18 @@ export default function AddLinkButton() {
           setType("");
           onOpen();
         }}
-        flexDir={"column"}
-        gap={4}
-        variant={"pop"}
-        rounded={"xl"}
-        height={100}
+        h="44px"
+        w="100%"
+        rounded="10px"
+        bg="var(--bt-accent)"
+        color="#FFFFFF"
+        fontSize="14px"
+        fontWeight="600"
+        gap={2}
+        _hover={{ bg: "var(--bt-accent-hover)" }}
       >
-        Add Block, NFT Gallery, Button ...
-        <Flex gap={2}>
-          <LinkIcon type="text" line={useLineIcons} />
-          <LinkIcon type="simple link" line={useLineIcons} />
-          <LinkIcon type="nft link" line={useLineIcons} color="dark" />
-          <LinkIcon type="youtube video" line={useLineIcons} />
-          <Text fontSize={"xl"}>+8</Text>
-        </Flex>
+        <LinkIcon type="RiAddLine" size={18} />
+        Add Block
       </Button>
       <Modal
         isOpen={isOpen}
@@ -264,14 +257,13 @@ export default function AddLinkButton() {
         scrollBehavior="inside"
         size={["full", "full", "lg", "xl", "2xl"]}
       >
-        <ModalOverlay
-          bg="blackAlpha.700"
-          backdropFilter="auto"
-          backdropBlur={"6px"}
-        />
+        <ModalOverlay bg="rgba(0, 0, 0, 0.72)" backdropFilter="blur(6px)" />
         <ModalContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
-          minHeight={"80vh"}
+          bg="var(--bt-surface)"
+          border="1px solid var(--bt-border-strong)"
+          rounded="16px"
+          color="var(--bt-ink)"
+          minHeight="70vh"
         >
           <ModalHeader display="flex" gap={2} alignItems={"center"}>
             <IconButton
@@ -534,47 +526,90 @@ export default function AddLinkButton() {
                     styles={styles ? styles : {}}
                   />
                 )}
-
-                {type.includes("psn profile") && (
-                  <ManagePSNProfile
-                    title={title}
-                    type={type}
-                    preview
-                    content={String(content)}
-                    setContent={setContent}
-                    setStyles={setStyles}
-                    styles={styles ? styles : {}}
-                  />
-                )}
               </Stack>
             ) : (
-              <SimpleGrid columns={[1]} gap={2} pb={4}>
-                {AVAILABLE_LINKS.map(
-                  (item) =>
-                    item !== undefined && (
-                      <Button
-                        gap={4}
-                        fontWeight={"bold"}
-                        fontSize={"xl"}
-                        key={item?.type}
-                        justifyContent={"left"}
-                        size={"lg"}
-                        height={"64px"}
-                        onClick={() => addLink(item)}
-                      >
-                        {item.av && (
-                          <LinkIcon type={item.type} line={useLineIcons} />
-                        )}
-                        {!item?.av && (
-                          <Badge variant="solid" colorScheme="gray" p={1.5}>
-                            Soon
-                          </Badge>
-                        )}
-                        {capFirstLetter(item.type)}
-                      </Button>
-                    )
-                )}
-              </SimpleGrid>
+              <Stack spacing={4} pb={4}>
+                <Box>
+                  <Text
+                    fontFamily="mono"
+                    fontSize="11px"
+                    textTransform="uppercase"
+                    letterSpacing="0.08em"
+                    color="var(--bt-ink-muted)"
+                    mb={2}
+                  >
+                    Quick Add
+                  </Text>
+                  <SimpleGrid columns={[2, 3]} gap={2}>
+                    {["simple link", "payment button", "donate button", "heading", "farcaster cast", "nft gallery"]
+                      .map((t) => AVAILABLE_LINKS.find((item) => item.type === t))
+                      .filter((item): item is LinkType => Boolean(item && item.av))
+                      .map((item) => (
+                        <Button
+                          key={`quick-${item.type}`}
+                          gap={2.5}
+                          fontWeight="600"
+                          fontSize="13.5px"
+                          justifyContent="flex-start"
+                          h="44px"
+                          px={3.5}
+                          rounded="10px"
+                          bg="rgba(0, 82, 255, 0.1)"
+                          color="#FFFFFF"
+                          border="1px solid rgba(0, 82, 255, 0.3)"
+                          _hover={{
+                            bg: "rgba(0, 82, 255, 0.18)",
+                            borderColor: "var(--bt-accent)",
+                          }}
+                          onClick={() => addLink(item)}
+                        >
+                          <LinkIcon type={item.type} line={useLineIcons} size={18} />
+                          <Text isTruncated>{capFirstLetter(item.type)}</Text>
+                        </Button>
+                      ))}
+                  </SimpleGrid>
+                </Box>
+
+                <Box>
+                  <Text
+                    fontFamily="mono"
+                    fontSize="11px"
+                    textTransform="uppercase"
+                    letterSpacing="0.08em"
+                    color="var(--bt-ink-muted)"
+                    mb={2}
+                  >
+                    All Blocks
+                  </Text>
+                  <SimpleGrid columns={[1, 2]} gap={2.5}>
+                    {AVAILABLE_LINKS.filter((item) => item && item.av).map(
+                      (item) => (
+                        <Button
+                          gap={3}
+                          fontWeight="600"
+                          fontSize="14.5px"
+                          key={item.type}
+                          justifyContent="flex-start"
+                          h="50px"
+                          px={4}
+                          rounded="10px"
+                          bg="var(--bt-bg)"
+                          color="var(--bt-ink)"
+                          border="1px solid var(--bt-border)"
+                          _hover={{
+                            bg: "var(--bt-surface-2)",
+                            borderColor: "var(--bt-accent)",
+                          }}
+                          onClick={() => addLink(item)}
+                        >
+                          <LinkIcon type={item.type} line={useLineIcons} size={19} />
+                          {capFirstLetter(item.type)}
+                        </Button>
+                      )
+                    )}
+                  </SimpleGrid>
+                </Box>
+              </Stack>
             )}
           </ModalBody>
           {type && (

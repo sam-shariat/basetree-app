@@ -37,13 +37,15 @@ import { RiAddLine, RiZoomInLine } from 'react-icons/ri';
 import { IPFS_IO_URL, MAX_FILE_UPLOAD, SITE_URL, SITE_URL_SHORT, TLD } from 'core/utils/constants';
 import { Avatar } from 'components/Profile';
 import AvatarEditorJs from './AvatarEditorJs';
-import { client, fleekSdk } from 'components/walletConnect';
-import { upload } from "thirdweb/storage";
+import useUploadJsonFile from "core/lib/hooks/use-upload";
 
 export default function CropAvatar() {
   const [progress, setProgress] = useState({ progress: 0, total: 0 });
   const { colorMode } = useColorMode();
-  const name = useAtomValue(claimingNameAtom) + '.' + TLD;
+  const currentDomain = useAtomValue(nameAtom);
+  const claimingName = useAtomValue(claimingNameAtom);
+  const name = currentDomain || (claimingName ? `${claimingName}.${TLD}` : "avatar.png");
+  const { uploadBinaryFile } = useUploadJsonFile();
   const [avatar, setAvatar] = useAtom(avatarAtom);
   const editingAvatar = useAtomValue(editingAvatarAtom);
   const [editingAvatarFile, setEditingAvatarFile] = useAtom(editingAvatarFileAtom);
@@ -127,38 +129,38 @@ export default function CropAvatar() {
     if (e) {
       if (e.size > MAX_FILE_UPLOAD) {
         toast({
-          status: 'warning',
-          title: 'File is too big',
-          description:
-            'Maximum file size for avatar image is 15 MB. please select an smaller image file',
+          status: "warning",
+          title: "File is too large",
+          description: "Maximum avatar file size is 5 MB. Please select a smaller image.",
           isClosable: true,
         });
-
         onClose();
         return;
       }
 
-      try {
-        setIsLoading(true)
-        const formData = [e];
-        console.log(e);
-        const uris = await upload({ client, files: formData});
-        console.log(uris);
-        // const uri = await fleekSdk.storage().uploadFile({
-        //   file: e,
-        //   onUploadProgress: (event)=> {setProgress({progress: event.loadedSize, total: Number(event.totalSize)})},
+      setIsLoading(true);
+      const result = await uploadBinaryFile(e, name);
+      setIsLoading(false);
 
-        // });
-        //setAvatar('https://ipfs.io/ipfs/' + uri.pin.cid);
-        setAvatar(uris.toString());
-        setIsLoading(false)
-
-      } catch (error) {
-        alert('Error sending File to IPFS: ');
-        setIsLoading(false)
-
-        //// console.log(error);
+      if (result.error || !result.uri) {
+        toast({
+          status: "error",
+          title: "Avatar upload failed",
+          description: result.error || "Unable to upload image to IPFS.",
+          duration: 7000,
+          isClosable: true,
+        });
+        return;
       }
+
+      setAvatar(result.uri);
+      toast({
+        status: "success",
+        title: "Avatar uploaded",
+        description: "Click Save on-chain to commit your new avatar.",
+        duration: 4000,
+        isClosable: true,
+      });
     }
   };
 

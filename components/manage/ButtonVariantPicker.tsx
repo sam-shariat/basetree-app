@@ -1,75 +1,61 @@
-import {
-  Button,
-  Text,
-  IconButton,
-  SimpleGrid,
-  Accordion,
-  AccordionItem,
-  AccordionButton,
-  AccordionPanel,
-  useColorMode,
-} from '@chakra-ui/react';
-import React, { useEffect } from 'react';
-import { useAtom, useAtomValue } from 'jotai';
-import { variantAtom, buttonBgColorAtom, lightModeAtom, roundAtom } from 'core/atoms';
-import { RiCheckDoubleLine, RiCheckLine } from 'react-icons/ri';
-import { BG_COLORS, BUTTON_BG_COLORS, BUTTON_ROUNDS, BUTTON_VARIANTS } from 'core/utils/constants';
+import { Box, Button, Flex, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import React from "react";
+import { useAtom } from "jotai";
+import { variantAtom, buttonBgColorAtom, roundAtom, lightModeAtom } from "core/atoms";
+import { RiCheckLine } from "react-icons/ri";
+import { BUTTON_VARIANTS } from "core/utils/constants";
+import { getColor } from "core/utils";
 
-export default function ButtonVarianticker() {
-  const { colorMode } = useColorMode();
-  const [buttonBgColor, setButtonBgColor] = useAtom(buttonBgColorAtom);
-  const lightMode = useColorMode().colorMode === 'light';
-  const [round, setRound] = useAtom(roundAtom);
+export default function ButtonVariantPicker() {
+  const [buttonBgColor] = useAtom(buttonBgColorAtom);
+  const [round] = useAtom(roundAtom);
+  const [lightMode] = useAtom(lightModeAtom);
   const [variant, setVariant] = useAtom(variantAtom);
 
   return (
-    <>
-      <Accordion
-        allowToggle
-        allowMultiple={false}
-        borderRadius={0}
-        size="lg"
-        display={'flex'}
-        flexGrow={1}>
-        <AccordionItem border={0} borderRadius={0} width={'100%'}>
-          <AccordionButton
-            as={Button}
-            height={['44px','52px']}
-            _expanded={{ bgColor: lightMode ? BG_COLORS[4].color : BG_COLORS[2].color }}
-            _hover={{ bgColor: lightMode ? BG_COLORS[4].color : BG_COLORS[2].color }}
-            px={4}
-            variant="solid"
-            borderRadius={0}
-            width={'100%'}
-            justifyContent="space-between">
-            <Text fontSize={'lg'}>Button Style</Text>
-            <IconButton
-              size={'sm'}
-              aria-label="bg-color-picker"
+    <Stack spacing={2.5} pt={4} borderTop="1px solid var(--bt-border)">
+      <Flex align="center" justify="space-between">
+        <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
+          Button Style
+        </Text>
+        <Box
+          as="span"
+          px={2}
+          py={0.5}
+          fontFamily="mono"
+          fontSize="11px"
+          color="var(--bt-ink-muted)"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+          rounded="md"
+        >
+          {variant}
+        </Box>
+      </Flex>
+      <SimpleGrid columns={3} gap={2}>
+        {BUTTON_VARIANTS.map((_variant) => {
+          const active = variant === _variant;
+          return (
+            <Button
+              key={`button-variant-${_variant}`}
+              size="sm"
+              h="38px"
+              onClick={() => setVariant(_variant)}
               colorScheme={buttonBgColor}
-              variant={variant}
-              rounded={round}></IconButton>
-          </AccordionButton>
-          <AccordionPanel py={4} bgColor={lightMode ? BG_COLORS[4].color : BG_COLORS[2].color}>
-            <SimpleGrid columns={[3]} gap={2}>
-              {BUTTON_VARIANTS.map((_variant) => (
-                <Button
-                  key={`button-variant-${_variant}-${lightMode}`}
-                  aria-label="button-variant-picker"
-                  onClick={() => {
-                    setVariant(_variant);
-                  }}
-                  colorScheme={buttonBgColor}
-                  variant={_variant}
-                  color={buttonBgColor === 'dark' && _variant !== 'outline' ? 'white' : undefined}
-                  rounded={round}>
-                  {variant === _variant && <RiCheckLine size={24} />}
-                </Button>
-              ))}
-            </SimpleGrid>
-          </AccordionPanel>
-        </AccordionItem>
-      </Accordion>
-    </>
+              variant={_variant}
+              color={getColor(_variant, buttonBgColor, lightMode)}
+              rounded={round}
+              outline={active ? "2px solid var(--bt-accent)" : "none"}
+              outlineOffset="2px"
+              fontSize="xs"
+              gap={1}
+            >
+              {_variant}
+              {active && <RiCheckLine size={14} />}
+            </Button>
+          );
+        })}
+      </SimpleGrid>
+    </Stack>
   );
 }

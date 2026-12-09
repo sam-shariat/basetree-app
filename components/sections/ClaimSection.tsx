@@ -1,505 +1,371 @@
+import { useEffect, useState } from "react";
 import {
+  Box,
   Button,
   Container,
-  Heading,
-  Text,
-  InputGroup,
-  Input,
-  InputLeftAddon,
-  Stack,
-  SimpleGrid,
-  Box,
-  useMediaQuery,
-  useColorMode,
   Flex,
-  useToast,
-  useColorModeValue,
-  Center,
+  Heading,
+  HStack,
+  Input,
+  InputGroup,
+  InputRightAddon,
+  SimpleGrid,
   Spinner,
-  SkeletonCircle,
-  Skeleton,
+  Stack,
+  Text,
 } from "@chakra-ui/react";
-import { useEffect, useRef, useState } from "react";
-import {
-  nameAtom,
-  primaryNameAtom,
-  localeAtom,
-  mintOpenAtom,
-  isConnectedAtom,
-  claimingNameAtom,
-  pathAtom,
-  connectedAccountAtom,
-  openRegisterAtom,
-  walletsArrayAtom,
-  socialsArrayAtom,
-  linksArrayAtom,
-  avatarAtom,
-  titleAtom,
-  subtitleAtom,
-  chainAtom,
-} from "core/atoms";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useTranslate } from "core/lib/hooks/use-translate";
-import {
-  MAIN_TLD,
-  MINT_DATE,
-  MINT_MESSAGE,
-  MIN_NAME_LENGTH,
-  TLD,
-} from "core/utils/constants";
-import { invalidUsernameMessage, isValidUsername, openWindow, sleep } from "core/utils";
-import { LinkIcon, Logo, LogoIcon } from "components/logos";
-import Link from "next/link";
-import RegisterModal from "components/claiming/RegisterModal";
-import AnimateOpacity from "components/animate/AnimateOpacity";
-import { ETHRegistrarController, MainETHRegistrarController } from "core/utils/contracts";
-import { available } from "contracts/8453/RegistrarController";
-import { bytesToString, namehash, stringToBytes } from "viem";
-import {
-  BytesLike,
-  formatBytes32String,
-  parseBytes32String,
-} from "ethers/lib/utils";
-import FloatingObjects from "components/ui/FloatingObjects";
-import { ConnectWalletButton } from "components/walletConnect";
-import { base } from "thirdweb/chains";
+import NextLink from "next/link";
+import { LinkIcon } from "components/logos";
+import { mainViemClient } from "components/walletConnect";
+import { main_addresses } from "core/utils/contractAddresses";
+import { MAIN_TLD, MIN_NAME_LENGTH } from "core/utils/constants";
+import { invalidUsernameMessage, isValidUsername } from "core/utils";
 
-interface Message {
-  type: any;
-  title: string;
-  msg: string;
-  link?: string;
-}
+const AVAILABLE_ABI = [
+  {
+    name: "available",
+    type: "function",
+    stateMutability: "view",
+    inputs: [{ name: "name", type: "string" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
 
-interface Fee {
-  value0: number;
-}
+export default function ClaimSection() {
+  const [query, setQuery] = useState("");
+  const [checkedName, setCheckedName] = useState("");
+  const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const [validationError, setValidationError] = useState("");
 
-const ClaimSection = () => {
-  let timer: any;
-  const { t } = useTranslate();
-  const connected = useAtomValue(isConnectedAtom);
-  const connectedAccount = useAtomValue(connectedAccountAtom);
-  const { colorMode } = useColorMode();
-  const lightMode = colorMode === "light";
-  const [fee, setFee] = useState<number | null>();
-  const [typing, setTyping] = useState<boolean>(false);
-  const [mintedOnTestnet, setMintedOnTestnet] = useState(0);
-  const [earlyLoading, setEarlyLoading] = useState(true);
-  const [feeIsLoading, setFeeIsLoading] = useState(false);
-  const [nameExists, setNameExists] = useState(false);
-  const [nameStatus, setNameStatus] = useState<number | null>();
-  const [reload, setReload] = useState(false);
-  const [totalSupply, setTotalSupply] = useState<number | null>(null);
-  const [mintOpen, setMintOpen] = useAtom(mintOpenAtom);
-  const setWallets = useSetAtom(walletsArrayAtom);
-  const setSocials = useSetAtom(socialsArrayAtom);
-  const setLinks = useSetAtom(linksArrayAtom);
-  const setTitle = useSetAtom(titleAtom);
-  const setSubtitle = useSetAtom(subtitleAtom);
-  const setAvatar = useSetAtom(avatarAtom);
-  const [chain, setChain] = useAtom(chainAtom);
-  const isMainnet = chain === base;
-  const [name, setName] = useAtom(claimingNameAtom);
-  const [openRegister, setOpenRegister] = useAtom(openRegisterAtom);
-  const [path, setPath] = useAtom(pathAtom);
-  //const [vidUrl, setVidUrl] = useState('');
-  const [primaryName, setPrimaryName] = useAtom(primaryNameAtom);
-  const toast = useToast({
-    containerStyle: {
-      gap: 2,
-    },
-  });
+  const cleanLabel = query
+    .trim()
+    .toLowerCase()
+    .replace(/\.base\.eth$/, "")
+    .replace(/\.bst$/, "");
 
-  async function inputChange() {
-    if (path === "") return;
-    window.clearTimeout(timer);
-    clearTimeout(timer);
-
-    if (!isValidUsername(path)) {
-      toast.closeAll();
-      toast({
-        status: "info",
-        colorScheme: colorMode === "dark" ? "light" : "dark",
-        title: t("invalidName"),
-        description: invalidUsernameMessage(path),
-        isClosable: true,
-        duration: 6000,
-      });
-      setFee(null);
+  const checkAvailability = async (label: string) => {
+    if (!label) {
+      setCheckedName("");
+      setIsAvailable(null);
+      setValidationError("");
       return;
     }
 
-    if (ETHRegistrarController && path.length > MIN_NAME_LENGTH) {
-      try {
-        setFeeIsLoading(true);
-        setTyping(false);
-        toast.closeAll();
-        //@ts-ignore: Unreachable code error
-        console.log(path);
-        try {
-          // @ts-ignore: Unreachable code error
-          const result = await available({
-            contract: isMainnet ? MainETHRegistrarController : ETHRegistrarController,
-            name: path,
-          });
-          console.log(result);
-          setNameExists(!result);
-          setName(path);
-        } catch (e) {
-          console.log(e);
-          setNameExists(false);
-          setName("");
-        }
-
-        //setFee(_fee);
-        //setFee(sumUint128(_fee ,minFee));
-        //console.log(sumUint128(_fee ,minFee))
-        setFeeIsLoading(false);
-      } catch (er) {
-        console.log(er);
-        return;
-      }
-    } else if (ETHRegistrarController === undefined) {
-      toast({
-        status: "warning",
-        title: t("contractConnection"),
-        description: t("contractConnectionMsg"),
-        isClosable: true,
-      });
+    if (!isValidUsername(label)) {
+      setValidationError(invalidUsernameMessage(label));
+      setCheckedName("");
+      setIsAvailable(null);
       return;
     }
-  }
 
-  useEffect(() => {
-    window.clearTimeout(timer);
-    clearTimeout(timer);
-    setTyping(true);
-    timer = window.setTimeout(inputChange, 1400);
-
-    return () => {
-      if (timer) {
-        clearTimeout(timer);
-      }
-    };
-  }, [path]);
-
-  useEffect(() => {
-    async function checkActive() {
-      // setTotalSupply(null);
-      //   const configs = await getRootConfigs(connectedAccount);
-      //   if(configs.status === 200){
-      //     let _total = configs.data.total.count;
-      //     console.log(configs.data);
-      //     setTotalSupply(_total);
-      //   } else {
-      //     console.log('error fetching total registered')
-      //     console.log(configs);
-      //   }
+    setValidationError("");
+    setIsChecking(true);
+    try {
+      const available = await mainViemClient.readContract({
+        address: main_addresses.ETHRegistrarController as `0x${string}`,
+        abi: AVAILABLE_ABI,
+        functionName: "available",
+        args: [label],
+      });
+      setCheckedName(label);
+      setIsAvailable(Boolean(available));
+    } catch {
+      setValidationError("Could not verify availability right now. Try again.");
+      setCheckedName("");
+      setIsAvailable(null);
+    } finally {
+      setIsChecking(false);
     }
-
-    clear();
-    checkActive();
-  }, [connectedAccount, reload]);
-
-  const registerClicked = async () => {
-    if(isMainnet){
-      openWindow(`https://www.base.org/names?claim=${name}`,null)
-    } else {
-      setOpenRegister(true);
-    };
   };
 
-  const clear = () => {
-    setAvatar("");
-    setLinks([]);
-    setWallets([]);
-    setSocials([]);
-    setTitle("");
-    setSubtitle("");
-  };
+  useEffect(() => {
+    if (!cleanLabel) {
+      setCheckedName("");
+      setIsAvailable(null);
+      setValidationError("");
+      return;
+    }
+    if (cleanLabel.length <= MIN_NAME_LENGTH) {
+      setCheckedName("");
+      setIsAvailable(null);
+      setValidationError("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      checkAvailability(cleanLabel);
+    }, 550);
+    return () => clearTimeout(timer);
+  }, [cleanLabel]);
 
-  const [notMobile] = useMediaQuery("(min-width: 992px)");
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    checkAvailability(cleanLabel);
+  };
 
   return (
-    <Box id="claim">
-      <Container
-        as="main"
-        width={"100%"}
-        display="grid"
-        placeContent="center"
-        placeItems="center"
-        minH="100vh"
-        p={[4]}
-        py={16}
-      >
-        <FloatingObjects objectSize={30} />
-        <Box gap={4} width={"100%"}>
-          <SimpleGrid
-            columns={[1]}
-            //spacing={['64px', '64px', '32px']}
-            gap={[6, 6, 12]}
-            py={8}
-            alignItems={"center"}
-            minWidth={["100%", "100%", "100%", "container.md", "container.lg"]}
-          >
-            <Flex flexDirection="column" gap={4}>
-              <AnimateOpacity delay={0}>
-                <Center alignItems={"flex-start"}>
-                  <Heading
-                    h={"2"}
-                    textAlign={["center", "center"]}
-                    fontWeight="bold"
-                    fontSize={["2xl", "3xl", "4xl"]}
-                    height={["60px"]}
-                  >
-                    {t("description")}
-                  </Heading>
-                </Center>
-              </AnimateOpacity>
-              <AnimateOpacity delay={0.3}>
-                <Text
-                  textAlign={["center", "center"]}
-                  fontSize={["lg", "2xl"]}
-                  fontWeight={"bold"}
-                >
-                  {t("claimDescription")}
-                </Text>
-              </AnimateOpacity>
-            </Flex>
-          </SimpleGrid>
-
-          {/* {totalSupply ? ( */}
-          <AnimateOpacity delay={0.6}>
-            <Stack py={[4, 6, 8]} w={"100%"} align={"center"} gap={4}>
-              {mintOpen ? (
-                <Flex direction={"column"} w={"100%"} align={"center"}>
-                  <InputGroup size="lg">
-                    <Input
-                      height={["60px", "70px", "80px"]}
-                      placeholder="Enter Basetree Name"
-                      variant={"filled"}
-                      value={path}
-                      fontSize={["xl", "2xl"]}
-                      borderWidth="1px"
-                      borderColor={"whiteAlpha.500"}
-                      rounded={"full"}
-                      _focus={{
-                        borderColor: "whiteAlpha.800",
-                        bg: colorMode === "dark" ? "blackAlpha.900" : "white",
-                      }}
-                      _hover={{
-                        borderColor: "whiteAlpha.700",
-                        bg: colorMode === "dark" ? "blackAlpha.900" : "white",
-                      }}
-                      px={[6]}
-                      onChange={(e) => setPath(e.target.value.toLowerCase())}
-                      bg={
-                        colorMode === "dark"
-                          ? "blackAlpha.700"
-                          : "whiteAlpha.700"
-                      }
-                      isDisabled={openRegister}
-                    />
-                  </InputGroup>
-                </Flex>
-              ) : (
-                <>
-                  <Button
-                    gap={4}
-                    w={"100%"}
-                    height={["60px", "70px", "80px"]}
-                    variant={"filled"}
-                    fontSize={["xl", "2xl"]}
-                    bg={
-                      colorMode === "dark" ? "blackAlpha.700" : "whiteAlpha.700"
-                    }
-                    borderWidth="1px"
-                    borderColor={"whiteAlpha.500"}
-                    rounded={"full"}
-                    maxW={"container.sm"}
-                  >
-                    <Text
-                      my={2}
-                      w={"100%"}
-                      textAlign={"center"}
-                      fontSize={["lg", "lg", "xl", "2xl"]}
-                    >
-                      {MINT_MESSAGE} <strong>{MINT_DATE}</strong>
-                    </Text>
-                  </Button>
-                </>
-              )}
-            </Stack>
-          </AnimateOpacity>
-
-          {/* ) : (
-            <Center width={'100%'} gap={8} height={160} bg={colorMode === 'light' ? 'var(--base1)':'var(--base)'} rounded={'xl'}>
-              
-              {isConnected ? <><Spinner size="lg" />
-              <Text fontSize={'xl'}>Loading Contracts Data</Text></> : <Text fontSize={'xl'}>{t('walletConnectMsg')}</Text>}
-
-            </Center>
-          )} */}
-
-          {path.length > MIN_NAME_LENGTH && ETHRegistrarController && (
-            <AnimateOpacity delay={0}>
-              <Flex
-                minWidth={["100%", "md", "xl", "container.md", "container.lg"]}
-                borderColor={"whiteAlpha.200"}
-                borderWidth={1}
-                rounded={["3xl", "3xl", "full"]}
-                gap={2}
-                justifyContent={"space-between"}
-                alignItems={"center"}
-                p={5}
-                bgColor={
-                  colorMode === "light" ? "whiteAlpha.700" : "blackAlpha.200"
-                }
+    <Box id="claim" w="100%" bg="var(--bt-bg)" py={[12, 16, 20]}>
+      <Container maxW="760px" px={[4, 6, 8]}>
+        <Stack spacing={8}>
+          <Stack spacing={3}>
+            <Box
+              display="inline-flex"
+              alignItems="center"
+              gap={2}
+              w="fit-content"
+              px={3}
+              py={1}
+              rounded="full"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border-strong)"
+              fontFamily="mono"
+              fontSize="12px"
+              color="var(--bt-ink-muted)"
+            >
+              <Box w="7px" h="7px" rounded="full" bg="var(--bt-accent)" />
+              BASE MAINNET · .BASE.ETH
+            </Box>
+            <Heading
+              as="h1"
+              fontFamily="heading"
+              fontSize={["32px", "42px"]}
+              fontWeight="700"
+              letterSpacing="-0.03em"
+              color="var(--bt-ink)"
+            >
+              Check &amp; claim a Basename.
+            </Heading>
+            <Text fontSize="16px" color="var(--bt-ink-muted)" lineHeight="1.6">
+              Search live availability on Base Mainnet. Already own a Basename?
+              Open{" "}
+              <Box
+                as={NextLink}
+                href="/names"
+                color="var(--bt-accent-hover)"
+                textDecoration="underline"
               >
-                {typing ? (
-                  <>
-                    <Flex
-                      gap={4}
-                      align={"center"}
-                      direction={["column", "column", "row"]}
-                      w={"100%"}
-                    >
-                      <Flex gap={2} align={"center"} w={"100%"}>
-                        <SkeletonCircle w={"64px"} h={"64px"} />
-                        <Stack gap={2}>
-                          <Skeleton w={"160px"} h={"30px"} />
-                          <Skeleton w={"210px"} h={"28px"} />
-                        </Stack>
-                      </Flex>
-                      <Skeleton
-                        w={["100%", "100%", 150]}
-                        h={66}
-                        rounded={"full"}
-                      />
-                    </Flex>
-                  </>
-                ) : (
-                  <>
-                    {!feeIsLoading ? (
-                      <Flex
-                        direction={["column", "column", "row"]}
-                        gap={4}
-                        w={"100%"}
-                        align={"center"}
-                      >
-                        <Flex gap={2} align={"center"} w={"100%"}>
-                          <LinkIcon
-                            type={
-                              nameExists
-                                ? "RiCloseCircleFill"
-                                : "RiCheckboxCircleFill"
-                            }
-                            color={nameExists ? "var(--red)" : "var(--green)"}
-                            size={64}
-                          />
-                          <Stack gap={0}>
-                            <Text fontSize={["xl", "2xl"]} fontWeight={"bold"}>
-                              {
-                                `${path}` }{isMainnet ? `.${MAIN_TLD}` : ''}
-                              
-                            </Text>
-                            <Text
-                              fontSize={"xl"}
-                              textAlign={"left"}
-                              fontWeight={"bold"}
-                              color={
-                                nameExists ? "var(--red1)" : "var(--green1)"
-                              }
-                            >
-                              {nameExists ? t("taken") : t("available")}
-                            </Text>
-                          </Stack>
-                        </Flex>
-                        {connected ? (
-                          <Button
-                            minWidth={["100%", "100%", "fit-content"]}
-                            size="lg"
-                            gap={2}
-                            fontSize={"xl"}
-                            rounded={"full"}
-                            variant={"pop"}
-                            height={["66px"]}
-                            isDisabled={
-                              !isValidUsername(path) || nameExists || typing //|| mintedOnTestnet === 0
-                            }
-                            //onClick={(e) => claimVid(e.currentTarget.value)}>
-                            onClick={registerClicked}
-                          >
-                            Register
-                          </Button>
-                        ) : (
-                          <ConnectWalletButton
-                            title="Register"
-                            style={{
-                              size: "lg",
-                              gap: 2,
-                              fontSize: "xl",
-                              variant: "pop",
-                              height: ["66px"],
-                              colorScheme: "light",
-                              isDisabled:
-                                !isValidUsername(path) || nameExists || typing,
-                            }}
-                            onConnect={registerClicked}
-                          />
-                        )}
-                      </Flex>
-                    ) : (
-                      <Flex
-                        gap={4}
-                        align={"center"}
-                        direction={["column", "column", "row"]}
-                        w={"100%"}
-                      >
-                        <Flex gap={2} align={"center"} w={"100%"}>
-                          <Box w={"64px"}>
-                            <Spinner size={"xl"} />
-                          </Box>
-                          <Stack gap={0}>
-                            <Text
-                              fontSize={["xl", "2xl"]}
-                              fontWeight={
-                                colorMode === "light" ? "bold" : "normal"
-                              }
-                            >
-                              {
-                                `${path}` }{isMainnet ? `.${MAIN_TLD}` : ''}
-                              
-                            </Text>
-                            <Text
-                              fontSize={"xl"}
-                              fontWeight={
-                                colorMode === "light" ? "bold" : "light"
-                              }
-                            >
-                              {" "}
-                              {t("availability")}
-                            </Text>
-                          </Stack>
-                        </Flex>
-                        <Skeleton
-                          w={["100%", "100%", 150]}
-                          h={66}
-                          rounded={"full"}
-                        />
-                      </Flex>
-                    )}
-                  </>
-                )}
-              </Flex>
-            </AnimateOpacity>
+                My Basenames
+              </Box>{" "}
+              to customize your BaseTree profile.
+            </Text>
+          </Stack>
+
+          {/* Search box */}
+          <Box
+            as="form"
+            onSubmit={handleSubmit}
+            p={3}
+            rounded="16px"
+            bg="var(--bt-surface)"
+            border="1px solid var(--bt-border-strong)"
+          >
+            <Flex direction={["column", "row"]} gap={2.5}>
+              <InputGroup size="lg" flex="1">
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="yourname"
+                  h="52px"
+                  bg="var(--bt-bg)"
+                  border="1px solid var(--bt-border)"
+                  roundedLeft="10px"
+                  fontFamily="mono"
+                  fontSize="16px"
+                  color="var(--bt-ink)"
+                  _placeholder={{ color: "var(--bt-ink-muted)" }}
+                  _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+                />
+                <InputRightAddon
+                  h="52px"
+                  bg="var(--bt-surface-2)"
+                  border="1px solid var(--bt-border)"
+                  borderLeft="none"
+                  roundedRight="10px"
+                  fontFamily="mono"
+                  fontSize="14px"
+                  color="var(--bt-ink-muted)"
+                >
+                  .{MAIN_TLD}
+                </InputRightAddon>
+              </InputGroup>
+              <Button
+                type="submit"
+                h="52px"
+                px={7}
+                rounded="10px"
+                bg="var(--bt-accent)"
+                color="#FFFFFF"
+                fontWeight="600"
+                fontSize="15px"
+                isLoading={isChecking}
+                _hover={{ bg: "var(--bt-accent-hover)" }}
+              >
+                Check
+              </Button>
+            </Flex>
+            {validationError && (
+              <Text fontSize="13px" color="var(--bt-err)" mt={2.5} px={1}>
+                {validationError}
+              </Text>
+            )}
+          </Box>
+
+          {/* Live result */}
+          {isChecking && (
+            <Flex
+              p={5}
+              rounded="14px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              align="center"
+              gap={3}
+            >
+              <Spinner size="sm" color="var(--bt-accent)" />
+              <Text fontSize="15px" color="var(--bt-ink-muted)">
+                Checking <Box as="span" fontFamily="mono" color="var(--bt-ink)">{cleanLabel}.{MAIN_TLD}</Box> on Base Mainnet…
+              </Text>
+            </Flex>
           )}
-          <RegisterModal />
-        </Box>
+
+          {!isChecking && checkedName && isAvailable !== null && (
+            <Flex
+              p={5}
+              rounded="14px"
+              bg="var(--bt-surface)"
+              border="1px solid"
+              borderColor={
+                isAvailable
+                  ? "rgba(22, 163, 74, 0.45)"
+                  : "var(--bt-border-strong)"
+              }
+              direction={["column", "row"]}
+              align={["flex-start", "center"]}
+              justify="space-between"
+              gap={4}
+            >
+              <Stack spacing={1}>
+                <HStack spacing={2.5}>
+                  <Box
+                    w="10px"
+                    h="10px"
+                    rounded="full"
+                    bg={isAvailable ? "var(--bt-ok)" : "var(--bt-err)"}
+                  />
+                  <Text
+                    fontFamily="mono"
+                    fontSize="18px"
+                    fontWeight="700"
+                    color="var(--bt-ink)"
+                  >
+                    {checkedName}.{MAIN_TLD}
+                  </Text>
+                </HStack>
+                <Text
+                  fontSize="14px"
+                  color={isAvailable ? "#4ADE80" : "var(--bt-ink-muted)"}
+                >
+                  {isAvailable
+                    ? "Available to register on Base.org"
+                    : "Already registered on Base Mainnet"}
+                </Text>
+              </Stack>
+
+              {isAvailable ? (
+                <Button
+                  as="a"
+                  href={`https://www.base.org/names?claim=${encodeURIComponent(
+                    checkedName
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  h="44px"
+                  px={5}
+                  rounded="10px"
+                  bg="var(--bt-accent)"
+                  color="#FFFFFF"
+                  fontWeight="600"
+                  fontSize="14px"
+                  rightIcon={<LinkIcon type="RiExternalLinkLine" size={16} />}
+                  _hover={{ bg: "var(--bt-accent-hover)" }}
+                >
+                  Claim on Base.org
+                </Button>
+              ) : (
+                <HStack spacing={2.5}>
+                  <Button
+                    as={NextLink}
+                    href={`/${checkedName}.${MAIN_TLD}`}
+                    h="42px"
+                    px={4}
+                    rounded="10px"
+                    bg="var(--bt-surface-2)"
+                    color="var(--bt-ink)"
+                    border="1px solid var(--bt-border-strong)"
+                    fontSize="14px"
+                    fontWeight="600"
+                    _hover={{ bg: "var(--bt-bg)" }}
+                  >
+                    View Profile
+                  </Button>
+                  <Button
+                    as={NextLink}
+                    href={`/name/${checkedName}.${MAIN_TLD}`}
+                    h="42px"
+                    px={4}
+                    rounded="10px"
+                    bg="var(--bt-accent)"
+                    color="#FFFFFF"
+                    fontSize="14px"
+                    fontWeight="600"
+                    _hover={{ bg: "var(--bt-accent-hover)" }}
+                  >
+                    Manage
+                  </Button>
+                </HStack>
+              )}
+            </Flex>
+          )}
+
+          {/* Compact guidance cards */}
+          <SimpleGrid columns={[1, 3]} spacing={4} pt={2}>
+            {[
+              {
+                title: "1. Register on Base",
+                body: "Claim your .base.eth NFT directly through Coinbase's official Basenames registrar.",
+              },
+              {
+                title: "2. Connect to BaseTree",
+                body: "Open My Basenames to detect all domains your connected wallet owns or manages.",
+              },
+              {
+                title: "3. Save on-chain",
+                body: "Customize links, socials, and themes and commit them in one low-cost Base tx.",
+              },
+            ].map((item) => (
+              <Stack
+                key={item.title}
+                p={4}
+                spacing={1.5}
+                rounded="12px"
+                bg="var(--bt-surface)"
+                border="1px solid var(--bt-border)"
+              >
+                <Text
+                  fontFamily="heading"
+                  fontWeight="600"
+                  fontSize="15px"
+                  color="var(--bt-ink)"
+                >
+                  {item.title}
+                </Text>
+                <Text fontSize="13.5px" color="var(--bt-ink-muted)" lineHeight="1.5">
+                  {item.body}
+                </Text>
+              </Stack>
+            ))}
+          </SimpleGrid>
+        </Stack>
       </Container>
     </Box>
   );
-};
-
-export default ClaimSection;
+}

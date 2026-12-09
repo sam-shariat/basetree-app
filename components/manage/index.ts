@@ -1,6 +1,5 @@
 import AddLinkButton from './AddLinkButton';
 import AddSocialButton from './AddSocialButton';
-import BtcAddressInput from './‌‌BtcAddressInput';
 import EditAvatar from './EditAvatar';
 import EthAddressInput from './EthAddressInput';
 import ManageLink from './ManageLink';
@@ -20,7 +19,6 @@ import PreviewModal from './PreviewModal';
 export {
   AddLinkButton,
   AddSocialButton,
-  BtcAddressInput,
   BioTextInput,
   EditAvatar,
   EthAddressInput,

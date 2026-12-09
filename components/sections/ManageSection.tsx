@@ -1,748 +1,677 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import NextLink from "next/link";
-import { Avatar } from "components/Profile";
+import { useRouter } from "next/router";
 import {
-  Button,
-  Container,
-  Text,
-  Stack,
-  SimpleGrid,
+  Avatar,
+  Badge,
   Box,
-  Tooltip,
+  Button,
   Center,
+  Container,
   Flex,
-  Link,
-  useMediaQuery,
-  useColorMode,
-  Spinner,
+  Heading,
   HStack,
   IconButton,
-  Switch,
-  useToast,
+  Input,
+  Link,
   Menu,
   MenuButton,
-  MenuList,
   MenuItem,
-  Badge,
-  Input,
+  MenuList,
   Select,
+  Spinner,
+  Stack,
+  Text,
+  Tooltip,
+  useToast,
 } from "@chakra-ui/react";
-import { useTranslate } from "core/lib/hooks/use-translate";
-import Logo from "components/logos/Logo";
-import { sleep } from "core/utils";
-import { sql } from "@vercel/postgres";
-import {
-  primaryNameAtom,
-  ipfsGatewayAtom,
-  networkAtom,
-  connectedAccountAtom,
-  isConnectedAtom,
-  chainAtom,
-} from "core/atoms";
+import { RiMoreFill, RiRestartLine } from "react-icons/ri";
+import { MdOutlineVisibility } from "react-icons/md";
 import { useAtom, useAtomValue } from "jotai";
 import {
-  AVATAR_API_URL,
-  AVATAR_PREVIEW_URL,
-  ETHERSCAN_ADDRESS,
-  SITE_PROFILE_URL,
-  TLD,
-} from "core/utils/constants";
-import { RiMoreFill, RiRestartLine } from "react-icons/ri";
-import { MdOutlinePreview, MdOutlineVisibility } from "react-icons/md";
-import axios from "axios";
-import { useAddress } from "@thirdweb-dev/react";
-import { createWeb3Name } from "@web3-name-sdk/core";
-import { useRouter } from "next/router";
+  chainAtom,
+  connectedAccountAtom,
+  isConnectedAtom,
+  primaryNameAtom,
+} from "core/atoms";
+import { MAIN_TLD, ETHERSCAN_URLS } from "core/utils/constants";
+import { ipfsCheckedUrl } from "core/utils";
+import { truncAddress } from "core/utils/stringUtils";
 import { LinkIcon } from "components/logos";
-import { formatDateDifference, truncAddress } from "core/utils/stringUtils";
 import {
-  client,
   ConnectWalletButton,
   mainViemClient,
-  viemClient,
 } from "components/walletConnect";
-import { TransactionButton, useActiveAccount } from "thirdweb/react";
-import { getNamesForAddress } from "@ensdomains/ensjs/subgraph";
-import { setName } from "contracts/8453/ReverseRegistrar";
-import { getContract, prepareContractCall } from "thirdweb";
-import { ReverseRegistrar } from "core/utils/contracts";
-import { base } from "thirdweb/chains";
-import { main_addresses, test_addresses } from "@/core/utils/contractAddresses";
+import { useAccount, useSwitchChain, useWriteContract } from "wagmi";
+import { base } from "wagmi/chains";
+import ReverseRegistrarAbi from "@/abis/ReverseRegistrarAbi.json";
+import { BASE_BUILDER_DATA_SUFFIX } from "@/core/lib/builderCode";
+import { main_addresses } from "@/core/utils/contractAddresses";
+import { getBasenameText } from "@/core/lib/ens";
 
-function ManageSection() {
+interface BasenameItem {
+  name: string;
+  avatar: string;
+  tokenId: string;
+  expireTimestamp: number;
+  expireDate: string;
+  manageUrl: string;
+  profileUrl: string;
+}
+
+const BASENAMES_CONTRACT = main_addresses.BaseRegistrar;
+
+export default function ManageSection() {
+  const router = useRouter();
+  const toast = useToast();
   const connectedAccount = useAtomValue(connectedAccountAtom);
   const isConnected = useAtomValue(isConnectedAtom);
-
-  const address = useActiveAccount()?.address;
-  const [listIsEmpty, setListIsEmpty] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [names, setNames] = useState<string[]>();
-  const [loaded, setLoaded] = useState(false);
-  const [nftjsons, setNftJsons] = useState<any>(undefined);
-  const [chain, setChain] = useAtom(chainAtom);
-  const isMainnet = chain === base;
-  const addresses = isMainnet ? main_addresses : test_addresses;
-  const network = useAtomValue(networkAtom);
-  const [_network, _setNetwork] = useState(network);
-  const { t } = useTranslate();
-  const ipfsGateway = useAtomValue(ipfsGatewayAtom);
+  const [chain] = useAtom(chainAtom);
   const [primaryName, setPrimaryName] = useAtom(primaryNameAtom);
-  const [notMobile] = useMediaQuery("(min-width: 800px)");
-  const { colorMode } = useColorMode();
-  const [nextPage, setNextPage] = useState("");
-  const [pageNum, setPageNum] = useState(1);
-  const { pathname } = useRouter();
-  const [page, setPage] = useState<string | undefined>();
-  const [searchText, setSearchText] = useState<string>("");
-  const [order, setOrder] = useState<string>("expiryDate");
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [basenames, setBasenames] = useState<BasenameItem[]>([]);
+  const [searchText, setSearchText] = useState("");
+  const [order, setOrder] = useState<"expiryDate" | "name">("expiryDate");
   const [orderDir, setOrderDir] = useState<"desc" | "asc">("desc");
-  const _collection = "0x03c4738Ee98aE44591e1A4A4F3CaB6641d95DD9a";
+  const [directName, setDirectName] = useState("");
+  const [settingPrimary, setSettingPrimary] = useState<string | null>(null);
+  const { chainId: activeChainId } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
 
-  const loadNFTs = async () => {
+  const handleSetPrimaryName = async (domainName: string) => {
     try {
-      // Clear existing NFTs and set loading state
-      setNftJsons([]);
-      setIsLoading(true);
-      setListIsEmpty(false);
-
-      const options = {
-        method: "GET",
-        headers: { accept: "application/json" },
-      };
-
-      // Helper function to process the response
-      const processNfts = async (response: any) => {
-        const nfts = response?.ownedNfts || [];
-        return await Promise.all(
-          nfts.map(async (nft: any) => {
-            const thumbnailUrl = nft.image.thumbnailUrl || nft.image.cachedUrl;
-            const _avatar = await mainViemClient.getEnsText({
-              name: nft.raw.metadata.name,
-              key: "avatar",
-              universalResolverAddress:
-                addresses.PublicResolver as `0x${string}`,
-            });
-            const options = { year: "numeric", month: "short", day: "numeric" };
-            let _nftJson: any = {
-              name: nft.raw.metadata.name, //+ "." + nft.parentName,
-              labelName: nft.labelName,
-              avatar: _avatar ? _avatar : thumbnailUrl,
-              address: nft.tokenId,
-              expire_date_num: nft.raw.metadata.nameExpires,
-              expire_date: new Date(
-                nft.raw.metadata.nameExpires * 1000
-              ).toLocaleString("en-US", options as Intl.DateTimeFormatOptions),
-            };
-            _nftJson.external_url = SITE_PROFILE_URL + _nftJson.name;
-            _nftJson.manageUrl = "/name/" + _nftJson.name;
-            return _nftJson;
-          })
-        );
-      };
-
-      // Fetch NFTs in parallel
-      const baseResponse = await fetch(
-        `https://base-mainnet.g.alchemy.com/nft/v3/${process.env.NEXT_PUBLIC_ALCHEMY_API}/getNFTsForOwner?contractAddresses[]=${_collection}&owner=${connectedAccount}&withMetadata=true&pageSize=100`,
-        options
-      ).then((res) => res.json());
-
-      // Process responses and combine NFTs from both networks
-      const baseNfts = await processNfts(baseResponse);
-      console.log(baseNfts);
-      setNftJsons(baseNfts);
-
-      // If no NFTs were found, mark the list as empty
-      if (baseNfts.length === 0) {
-        setListIsEmpty(true);
+      setSettingPrimary(domainName);
+      if (activeChainId !== base.id) {
+        await switchChainAsync({ chainId: base.id });
       }
-
-      setLoaded(true);
-      setIsLoading(false);
-    } catch (error) {
-      console.error("Error loading NFTs:", error);
-      setIsLoading(false);
+      toast({
+        status: "loading",
+        title: "Confirm in your wallet",
+        description: `Setting ${domainName} as your primary Basename on Base`,
+        duration: null,
+        isClosable: true,
+      });
+      const txHash = await writeContractAsync({
+        address: main_addresses.ReverseRegistrar as `0x${string}`,
+        abi: ReverseRegistrarAbi,
+        functionName: "setName",
+        args: [domainName],
+        chainId: base.id,
+        dataSuffix: BASE_BUILDER_DATA_SUFFIX,
+      });
+      await mainViemClient.waitForTransactionReceipt({ hash: txHash });
+      setPrimaryName(domainName);
+      toast.closeAll();
+      toast({
+        status: "success",
+        title: "Primary Basename updated",
+        description: `${domainName} is now your primary name on Base.`,
+        duration: 5000,
+        isClosable: true,
+      });
+      loadBasenames();
+    } catch (err: any) {
+      console.error("Set primary name error:", err);
+      toast.closeAll();
+      toast({
+        status: "error",
+        title: "Could not set primary name",
+        description: err?.shortMessage || err?.message || "Transaction rejected",
+        duration: 6000,
+        isClosable: true,
+      });
+    } finally {
+      setSettingPrimary(null);
     }
   };
 
-  const loadEthNFTs = async () => {
-    if (isMainnet) {
-      await loadNFTs();
+  const loadBasenames = async () => {
+    if (!connectedAccount) {
+      setBasenames([]);
+      setIsLoading(false);
+      setLoaded(false);
       return;
     }
+
     try {
-      // Take a salted code
-      // console.log('loading all nfts', account?.address);
-      if (!isConnected || !address) {
-        setNftJsons([]);
-        setIsLoading(false);
-        setListIsEmpty(true);
-        return;
-      }
-      setNftJsons([]);
       setIsLoading(true);
-      setListIsEmpty(false);
+      const res = await fetch(
+        `/api/basenames?owner=${encodeURIComponent(connectedAccount)}`,
+        { method: "GET", headers: { accept: "application/json" } }
+      );
+      const data = await res.json();
+      const nfts = data?.ownedNfts || [];
 
-      // @ts-ignore: Unreachable code error
-      const nfts = await getNamesForAddress(viemClient, {
-        address: address! as `0x${string}`,
-        filter: { searchType: "labelName", searchString: searchText },
-        pageSize: 50,
-        orderBy: order,
-        orderDirection: orderDir,
-      });
-      console.log(nfts);
+      const items: BasenameItem[] = await Promise.all(
+        nfts
+          .filter((nft: any) => Boolean(nft?.raw?.metadata?.name))
+          .map(async (nft: any) => {
+            const domainName = String(nft.raw.metadata.name).toLowerCase();
+            const fallbackThumb =
+              nft?.image?.thumbnailUrl || nft?.image?.cachedUrl || "";
+            const ensAvatar = await getBasenameText(
+              domainName,
+              "avatar",
+              main_addresses.PublicResolver as `0x${string}`
+            );
 
-      const _nfts = await Promise.all(
-        nfts.map(async (nft: any) => {
-          try {
-            let _avatar = `${AVATAR_API_URL}${nft.labelName}.${nft.parentName}`;
-            const options = { year: "numeric", month: "short", day: "numeric" };
-            let _nftJson: any = {
-              name: nft.labelName, //+ "." + nft.parentName,
-              labelName: nft.labelName,
-              avatar: _avatar ?? "",
-              address: nft.id,
-              expire_date: nft.expiryDate.date.toLocaleString(
-                "en-US",
-                options as Intl.DateTimeFormatOptions
-              ),
+            const expiresNum = Number(nft?.raw?.metadata?.nameExpires || 0);
+            const expireDate = expiresNum
+              ? new Date(expiresNum * 1000).toLocaleDateString("en-US", {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                })
+              : "Active";
+
+            return {
+              name: domainName,
+              avatar: ensAvatar
+                ? ipfsCheckedUrl(ensAvatar)
+                : fallbackThumb || "/logos/logo.png",
+              tokenId: String(nft.tokenId || ""),
+              expireTimestamp: expiresNum,
+              expireDate,
+              manageUrl: `/name/${domainName}`,
+              profileUrl: `/${domainName}`,
             };
-            _nftJson.external_url = SITE_PROFILE_URL + _nftJson.labelName;
-            _nftJson.manageUrl = "/name/" + _nftJson.labelName;
-            console.log(_nftJson);
-            if (nft.wrappedOwner !== connectedAccount) return {};
-            return _nftJson;
-          } catch (e: any) {
-            console.log("error getting basetree nft ", e);
-            return {};
-          }
-        })
-      );
-      setNftJsons(
-        _nfts.filter((nft) => nft && nft.name && nft.name.length > 3)
+          })
       );
 
+      setBasenames(items);
       setLoaded(true);
-      setIsLoading(false);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error("Error loading Basenames:", error);
+      toast({
+        status: "error",
+        title: "Could not load Basenames",
+        description: "Check your Alchemy RPC key and network connection.",
+        duration: 4000,
+        isClosable: true,
+      });
+    } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    if (nftjsons?.length === 0 && loaded) {
-      setListIsEmpty(true);
+    if (isConnected && connectedAccount) {
+      loadBasenames();
     } else {
-      setListIsEmpty(false);
+      setBasenames([]);
+      setLoaded(false);
+      setIsLoading(false);
     }
-  }, [nftjsons]);
+  }, [isConnected, connectedAccount]);
 
-  useEffect(() => {
-    async function getNfts() {
-      if (connectedAccount && isConnected) {
-        if (!loaded || network !== _network || page || page === "") {
-          console.log(network);
-          loadEthNFTs();
+  const filteredBasenames = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const list = q
+      ? basenames.filter((item) => item.name.includes(q))
+      : [...basenames];
 
-          _setNetwork(network);
-        }
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (order === "name") {
+        cmp = a.name.localeCompare(b.name);
+      } else {
+        cmp = a.expireTimestamp - b.expireTimestamp;
       }
+      return orderDir === "asc" ? cmp : -cmp;
+    });
 
-      if (!isConnected) setNftJsons([]);
-    }
-    getNfts();
-  }, [isConnected, network, address, page]);
+    return list;
+  }, [basenames, searchText, order, orderDir]);
 
-  useEffect(() => {
-    loadEthNFTs();
-  }, [order, searchText, orderDir]);
-
-  const reload = async () => {
-    await loadEthNFTs();
+  const handleDirectOpen = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = directName.trim().toLowerCase();
+    if (!cleaned) return;
+    const target = cleaned.includes(".") ? cleaned : `${cleaned}.${MAIN_TLD}`;
+    router.push(`/name/${target}`);
   };
 
   return (
-    <Box>
-      <Container
-        as="main"
-        maxW="container.lg"
-        display="grid"
-        flexDir={"column"}
-        minH={"90vh"}
-        flexGrow={1}
-      >
-        <Box py={6} gap={0} width={"100%"} pb={20}>
-          <Stack gap={6} width={"100%"}>
-            <Text
-              flexGrow={1}
-              fontWeight="bold"
-              fontSize={notMobile ? "4xl" : "2xl"}
-              my={notMobile ? 6 : 4}
+    <Box w="100%" bg="var(--bt-bg)" py={[10, 12, 14]}>
+      <Container maxW="1200px" px={[4, 6, 8]}>
+        <Stack spacing={8}>
+          {/* Page Header */}
+          <Flex
+            direction={["column", "row"]}
+            justify="space-between"
+            align={["flex-start", "center"]}
+            gap={4}
+          >
+            <Stack spacing={1}>
+              <HStack spacing={3}>
+                <Heading
+                  as="h1"
+                  fontFamily="heading"
+                  fontSize={["28px", "36px"]}
+                  fontWeight="700"
+                  letterSpacing="-0.03em"
+                  color="var(--bt-ink)"
+                >
+                  My Basenames
+                </Heading>
+                {loaded && (
+                  <Badge
+                    px={2.5}
+                    py={0.5}
+                    rounded="full"
+                    bg="var(--bt-surface-2)"
+                    color="var(--bt-ink-muted)"
+                    fontFamily="mono"
+                    fontSize="12px"
+                    textTransform="none"
+                  >
+                    {basenames.length}
+                  </Badge>
+                )}
+              </HStack>
+              <Text fontSize="15px" color="var(--bt-ink-muted)">
+                {isConnected && connectedAccount
+                  ? `Showing Basenames owned by ${truncAddress(connectedAccount)} on Base Mainnet.`
+                  : "Connect your wallet to view and edit your BaseTree profiles."}
+              </Text>
+            </Stack>
+
+            <Button
+              as={NextLink}
+              href="/app"
+              h="42px"
+              px={5}
+              rounded="10px"
+              bg="var(--bt-accent)"
+              color="#FFFFFF"
+              fontWeight="600"
+              fontSize="14px"
+              leftIcon={<LinkIcon type="RiAddLine" size={18} />}
+              _hover={{ bg: "var(--bt-accent-hover)" }}
             >
-              {isMainnet ? "My Basenames" : "My Pages"}
-            </Text>
+              Claim Basename
+            </Button>
+          </Flex>
+
+          {/* Controls Bar */}
+          {isConnected && (
             <Flex
-              minWidth={["350px", "420px", "580px", "800px"]}
-              align={"center"}
-              minH={"80px"}
-              p={3}
-              justifyContent={"space-between"}
-              borderTopRadius={"2xl"}
-              borderBottom={"1px solid #77777755"}
+              p={3.5}
+              rounded="14px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              direction={["column", "column", "row"]}
+              align={["stretch", "stretch", "center"]}
+              justify="space-between"
               gap={3}
-              flexDir={["column", "column", "row"]}
-              background={colorMode === "dark" ? "blackAlpha.500" : "white"}
             >
-              <Flex gap={3} w={["100%", "xs"]}>
-                <Input
-                  placeholder="Search"
-                  value={searchText}
-                  fontSize={["md", "lg"]}
-                  rounded={"2xl"}
-                  variant={"solid"}
-                  w={["100%", "xs"]}
-                  px={4}
-                  size={"lg"}
-                  onChange={(e) => setSearchText(e.target.value.toLowerCase())}
-                  bg={
-                    colorMode === "light" ? "blackAlpha.300" : "whiteAlpha.100"
-                  }
-                />
-              </Flex>
-              <Flex gap={3} w={["100%", "xs", "auto"]}>
+              <Input
+                placeholder="Filter your Basenames…"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                h="40px"
+                maxW={["100%", "100%", "320px"]}
+                bg="var(--bt-bg)"
+                border="1px solid var(--bt-border)"
+                rounded="10px"
+                fontSize="14px"
+                color="var(--bt-ink)"
+                _placeholder={{ color: "var(--bt-ink-muted)" }}
+                _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+              />
+
+              <HStack spacing={2.5} flexWrap="wrap">
                 <Select
                   value={order}
-                  onChange={(e) => setOrder(e.currentTarget.value)}
-                  size={"lg"}
-                  variant={"solid"}
-                  bg={
-                    colorMode === "light" ? "blackAlpha.300" : "whiteAlpha.100"
+                  onChange={(e) =>
+                    setOrder(e.currentTarget.value as "expiryDate" | "name")
                   }
-                  rounded={"2xl"}
+                  h="40px"
+                  w="150px"
+                  bg="var(--bt-bg)"
+                  border="1px solid var(--bt-border)"
+                  rounded="10px"
+                  fontSize="14px"
+                  color="var(--bt-ink)"
                 >
-                  <option value={"expiryDate"}>Expiry Date</option>
-                  <option value={"name"}>Name</option>
-                  <option value={"createdAt"}>Creation Date</option>
+                  <option value="expiryDate" style={{ background: "#10151E" }}>
+                    Expiry Date
+                  </option>
+                  <option value="name" style={{ background: "#10151E" }}>
+                    Name
+                  </option>
                 </Select>
-                <IconButton
-                  size={"lg"}
-                  rounded={"2xl"}
-                  aria-label="order-direction-button"
-                  onClick={(e) =>
-                    setOrderDir(orderDir === "desc" ? "asc" : "desc")
-                  }
-                  key={`order-button-${orderDir}`}
+
+                <Tooltip
+                  label={orderDir === "desc" ? "Sort descending" : "Sort ascending"}
+                  hasArrow
                 >
-                  {orderDir === "desc" ? (
-                    <LinkIcon type="RiSortDesc" size={22} />
-                  ) : (
-                    <LinkIcon type="RiSortAsc" size={22} />
-                  )}
-                </IconButton>
-                <IconButton
-                  aria-label="reload-nfts"
-                  key={`reload-${network}-nfts`}
-                  rounded={"2xl"}
-                  size={"lg"}
-                  onClick={reload}
-                  gap={2}
-                >
-                  <RiRestartLine size={"24"} />
-                </IconButton>
-                <NextLink href={"/app"} passHref>
                   <IconButton
-                    size={"lg"}
-                    rounded={"2xl"}
-                    aria-label="add-new-domain-button"
-                  >
-                    <LinkIcon type="RiAddLine" />
-                  </IconButton>
-                </NextLink>
-              </Flex>
-            </Flex>
-            {isLoading && (
-              <Center width={"100%"} height={500}>
-                <Spinner size="lg" />
-              </Center>
-            )}
-          </Stack>
+                    h="40px"
+                    w="40px"
+                    rounded="10px"
+                    aria-label="Toggle sort order"
+                    bg="var(--bt-bg)"
+                    border="1px solid var(--bt-border)"
+                    color="var(--bt-ink)"
+                    _hover={{ bg: "var(--bt-surface-2)" }}
+                    onClick={() =>
+                      setOrderDir(orderDir === "desc" ? "asc" : "desc")
+                    }
+                    icon={
+                      orderDir === "desc" ? (
+                        <LinkIcon type="RiSortDesc" size={18} />
+                      ) : (
+                        <LinkIcon type="RiSortAsc" size={18} />
+                      )
+                    }
+                  />
+                </Tooltip>
 
-          <Stack
-            gap={2}
-            width={"100%"}
-            background={colorMode === "dark" ? "blackAlpha.500" : "white"}
-            borderBottomRadius={"2xl"}
-          >
-            {nftjsons?.map((nft: any, i: number) => (
-              <Flex
-                key={nft.name + "-manage-item"}
-                flexDirection={"row"}
-                gap={2}
-                minWidth={["100%", "420px", "580px", "800px"]}
-                height={["72px", "80px"]}
-                alignItems={"center"}
-                borderBottom={
-                  i === nftjsons.length - 1 ? "none" : "1px solid #77777755"
-                }
-                p={2}
-                rounded={"none"}
-              >
-                <Flex gap={3} w={"100%"} align={"center"}>
-                  <Box
-                    width={["48px", "48px", "56px"]}
-                    key={nft.name + "-box-name"}
-                  >
-                    <Avatar
-                      my={"0px"}
-                      noanimate
-                      onError={({ currentTarget }: any) => {
-                        currentTarget.onerror = null; // prevents looping
-                        currentTarget.src =
-                          AVATAR_PREVIEW_URL + nft.name + "." + TLD;
-                      }}
-                      nodrag
-                      alt={nft.name}
-                      shadow="none"
-                      url={String(nft.avatar)}
-                      shape="circle"
-                    />
-                  </Box>
-                  <Stack gap={0}>
-                    <Text
-                      flexGrow={1}
-                      fontWeight={"bold"}
-                      fontSize={["xl", "xl", "2xl"]}
-                    >
-                      {String(nft.name).toLowerCase()}
-                    </Text>
-                    <Text
-                      flexGrow={1}
-                      fontWeight={"normal"}
-                      fontSize={["md", "lg"]}
-                      opacity={0.5}
-                    >
-                      expires in {String(nft.expire_date).toLowerCase()}
-                    </Text>
-                  </Stack>
-                </Flex>
-
-                <Flex gap={2} align={"center"}>
-                  {primaryName === nft.name && (
-                    <Tooltip
-                      borderRadius={4}
-                      label={<Text p={2}>Profile</Text>}
-                      color="white"
-                      bgColor={"black"}
-                      hasArrow
-                    >
-                      <IconButton
-                        variant={"ghost"}
-                        aria-label={`copy-nft-address-icon`}
-                      >
-                        <LinkIcon type="RiUserStarLine" size={"24px"} />
-                      </IconButton>
-                    </Tooltip>
-                  )}
-
-                  <Menu>
-                    <IconButton
-                      size={"lg"}
-                      rounded={"full"}
-                      as={MenuButton}
-                      aria-label="more-settings"
-                      variant={"ghost"}
-                      p={2}
-                    >
-                      <RiMoreFill size={32} />
-                    </IconButton>
-
-                    <MenuList
-                      p={0}
-                      bgColor={colorMode === "light" ? "white" : "var(--dark)"}
-                    >
-                      <MenuItem
-                        height={"48px"}
-                        bgColor={
-                          colorMode === "light"
-                            ? "whiteAlpha.400"
-                            : "blackAlpha.400"
-                        }
-                        sx={{
-                          textDecoration: "none",
-                          _hover: {
-                            textDecoration: "none",
-                            bgColor:
-                              colorMode === "light"
-                                ? "blackAlpha.200"
-                                : "whiteAlpha.300",
-                          },
-                        }}
-                        as={Link}
-                        href={String(nft.manageUrl)}
-                        gap={2}
-                        borderBottomRadius={0}
-                      >
-                        <LinkIcon type="RiSettings4Line" size={24} /> Manage
-                      </MenuItem>
-                      {primaryName !== nft.name && (
-                        <TransactionButton
-                          style={{
-                            borderRadius: "0px",
-                            height: "48px",
-                            width: "100%",
-                            justifyContent: "start",
-                            display: "flex",
-                            padding: 12,
-                            backgroundColor:
-                              colorMode === "dark"
-                                ? "rgba(0, 0, 0, 0.24)"
-                                : "rgba(255, 255, 255, 0.24)",
-                            color: colorMode === "dark" ? "white" : "black",
-                          }}
-                          transaction={() => {
-                            const tx = prepareContractCall({
-                              contract: getContract({
-                                client: client,
-                                address: addresses.ReverseRegistrar,
-                                chain: chain,
-                                abi: [
-                                  {
-                                    inputs: [
-                                      {
-                                        internalType: "string",
-                                        name: "name",
-                                        type: "string",
-                                      },
-                                    ],
-                                    name: "setName",
-                                    outputs: [
-                                      {
-                                        internalType: "bytes32",
-                                        name: "",
-                                        type: "bytes32",
-                                      },
-                                    ],
-                                    stateMutability: "nonpayable",
-                                    type: "function",
-                                  },
-                                ],
-                              }),
-                              method: "setName",
-                              params: [nft.name],
-                            });
-                            return tx;
-                          }}
-                          onTransactionSent={(result) => {
-                            console.log(
-                              "Transaction submitted",
-                              result.transactionHash
-                            );
-                            console.log(result);
-                          }}
-                          onTransactionConfirmed={(receipt) => {
-                            console.log(
-                              "Transaction confirmed",
-                              receipt.transactionHash
-                            );
-                            setPrimaryName(nft.name);
-                            reload();
-                          }}
-                          onError={(error) => {
-                            console.error("Transaction error", error);
-                          }}
-                          onClick={() =>
-                            console.log("setting ", nft.name, " as primary")
-                          }
-                          theme={'light'}
-                        >
-                          <Flex gap={2} align={"center"}>
-                            <LinkIcon type="RiUserStarLine" size={"24px"} />
-                            <Text>Set As Profile</Text>
-                          </Flex>
-                        </TransactionButton>
-                      )}
-
-                      <MenuItem
-                        size={"lg"}
-                        as={Link}
-                        height={"48px"}
-                        bgColor={
-                          colorMode === "light"
-                            ? "whiteAlpha.400"
-                            : "blackAlpha.400"
-                        }
-                        sx={{
-                          textDecoration: "none",
-                          _hover: {
-                            textDecoration: "none",
-                            bgColor:
-                              colorMode === "light"
-                                ? "blackAlpha.200"
-                                : "whiteAlpha.300",
-                          },
-                        }}
-                        href={nft.external_url}
-                        target="_blank"
-                        icon={<MdOutlineVisibility size={24} />}
-                      >
-                        View Page
-                      </MenuItem>
-
-                      <MenuItem
-                        size={"lg"}
-                        as={Link}
-                        height={"48px"}
-                        bgColor={
-                          colorMode === "light"
-                            ? "whiteAlpha.400"
-                            : "blackAlpha.400"
-                        }
-                        sx={{
-                          textDecoration: "none",
-                          _hover: {
-                            textDecoration: "none",
-                            bgColor:
-                              colorMode === "light"
-                                ? "blackAlpha.200"
-                                : "whiteAlpha.300",
-                          },
-                        }}
-                        href={ETHERSCAN_ADDRESS + nft.address}
-                        target="_blank"
-                        icon={<LinkIcon type="RiSearchEyeLine" size={24} />}
-                      >
-                        View on Explorer
-                      </MenuItem>
-
-                      {/* <MenuItem
-                              size={"lg"}
-                              as={Link}
-                              height={"48px"}
-                              bgColor={
-                                colorMode === "light"
-                                  ? "whiteAlpha.400"
-                                  : "blackAlpha.400"
-                              }
-                              sx={{
-                                textDecoration: "none",
-                                _hover: {
-                                  textDecoration: "none",
-                                  bgColor:
-                                    colorMode === "light"
-                                      ? "blackAlpha.200"
-                                      : "whiteAlpha.300",
-                                },
-                              }}
-                              href={ETHERSCAN + nft.address}
-                              target="_blank"
-                              icon={
-                                <LinkIcon
-                                  size={"sm"}
-                                />
-                              }
-                            >
-                              Sell on Opensea
-                            </MenuItem> */}
-
-                      <MenuItem
-                        size={"lg"}
-                        as={Link}
-                        height={"48px"}
-                        bgColor={
-                          colorMode === "light"
-                            ? "whiteAlpha.400"
-                            : "blackAlpha.400"
-                        }
-                        isDisabled
-                        sx={{
-                          textDecoration: "none",
-                          _hover: {
-                            textDecoration: "none",
-                            bgColor:
-                              colorMode === "light"
-                                ? "blackAlpha.200"
-                                : "whiteAlpha.300",
-                          },
-                        }}
-                        icon={<LinkIcon type="RiExpandRightLine" size={24} />}
-                      >
-                        Extend
-                      </MenuItem>
-                    </MenuList>
-                  </Menu>
-                </Flex>
-              </Flex>
-            ))}
-          </Stack>
-          {nftjsons && nftjsons?.length > 0 && page && page !== "" && (
-            <Flex align={"center"} py={8} gap={4} justify={"end"}>
-              <Text fontSize={["xl"]} textAlign={"center"}>
-                Page {pageNum}
-              </Text>
-              <Button
-                rounded={"full"}
-                isDisabled={page === undefined || page === "" || isLoading}
-                size={"lg"}
-                onClick={() => {
-                  setPageNum(1);
-                  setPage("");
-                }}
-              >
-                <LinkIcon type="RiArrowLeftDoubleFill" />
-              </Button>
-              <Button
-                rounded={"full"}
-                isDisabled={
-                  nextPage === undefined || nextPage === "" || isLoading
-                }
-                size={"lg"}
-                onClick={() => {
-                  setPageNum((y) => y + 1);
-                  setPage(nextPage);
-                }}
-              >
-                <LinkIcon type="RiArrowRightSLine" />
-              </Button>
+                <Tooltip label="Refresh Basenames" hasArrow>
+                  <IconButton
+                    h="40px"
+                    w="40px"
+                    rounded="10px"
+                    aria-label="Refresh Basenames"
+                    bg="var(--bt-bg)"
+                    border="1px solid var(--bt-border)"
+                    color="var(--bt-ink)"
+                    isLoading={isLoading}
+                    _hover={{ bg: "var(--bt-surface-2)" }}
+                    onClick={loadBasenames}
+                    icon={<RiRestartLine size={18} />}
+                  />
+                </Tooltip>
+              </HStack>
             </Flex>
           )}
-          {listIsEmpty && !isLoading && (
+
+          {/* Main Content */}
+          {!isConnected ? (
             <Center
-              display="flex"
+              py={16}
+              px={6}
+              rounded="16px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
               flexDirection="column"
               gap={4}
-              minH={"200px"}
+              textAlign="center"
             >
-              {!isConnected ? (
-                <Center my={8} flexDirection="column" minH={"200px"} gap={4}>
-                  <Text fontSize="xl">Connect your wallet</Text>
-                  <ConnectWalletButton />
-                </Center>
-              ) : (
-                <>
-                  <Text fontSize="xl">
-                    You don't own any {pathname.includes("old") ? " old " : ""}{" "}
-                    Domains on {truncAddress(connectedAccount)}
-                  </Text>
-                  <NextLink href={"/app"} passHref>
+              <Heading
+                as="h2"
+                fontFamily="heading"
+                fontSize="22px"
+                fontWeight="600"
+                color="var(--bt-ink)"
+              >
+                Connect your wallet to manage Basenames
+              </Heading>
+              <Text fontSize="15px" color="var(--bt-ink-muted)" maxW="420px">
+                Sign in with the wallet that owns or manages your `.base.eth`
+                domains to edit profile records and links.
+              </Text>
+              <Box pt={1}>
+                <ConnectWalletButton title="Connect Wallet" />
+              </Box>
+            </Center>
+          ) : isLoading ? (
+            <Center
+              py={16}
+              rounded="16px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              gap={3}
+            >
+              <Spinner size="md" color="var(--bt-accent)" />
+              <Text fontSize="15px" color="var(--bt-ink-muted)">
+                Loading your Basenames from Base Mainnet…
+              </Text>
+            </Center>
+          ) : filteredBasenames.length > 0 ? (
+            <Stack
+              spacing={0}
+              rounded="16px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              overflow="hidden"
+            >
+              {filteredBasenames.map((item, idx) => (
+                <Flex
+                  key={item.name}
+                  px={[4, 6]}
+                  py={4}
+                  direction={["column", "row"]}
+                  align={["flex-start", "center"]}
+                  justify="space-between"
+                  gap={4}
+                  borderTop={idx === 0 ? "none" : "1px solid var(--bt-border)"}
+                  transition="background 0.15s ease"
+                  _hover={{ bg: "rgba(23, 31, 44, 0.55)" }}
+                >
+                  <HStack spacing={3.5} minW={0}>
+                    <Avatar
+                      src={item.avatar}
+                      name={item.name}
+                      size="md"
+                      bg="var(--bt-surface-2)"
+                      border="1px solid var(--bt-border-strong)"
+                    />
+                    <Stack spacing={0.5} minW={0}>
+                      <HStack spacing={2}>
+                        <Text
+                          fontFamily="mono"
+                          fontWeight="700"
+                          fontSize={["15px", "17px"]}
+                          color="var(--bt-ink)"
+                          noOfLines={1}
+                        >
+                          {item.name}
+                        </Text>
+                        {primaryName === item.name && (
+                          <Badge
+                            px={2}
+                            py={0.5}
+                            rounded="full"
+                            bg="rgba(0, 82, 255, 0.16)"
+                            color="#78A6FF"
+                            fontSize="11px"
+                            textTransform="none"
+                          >
+                            Primary
+                          </Badge>
+                        )}
+                      </HStack>
+                      <Text fontSize="13px" color="var(--bt-ink-muted)">
+                        Expires {item.expireDate}
+                      </Text>
+                    </Stack>
+                  </HStack>
+
+                  <HStack spacing={2} w={["100%", "auto"]} justify="flex-end">
                     <Button
-                      variant="outline"
-                      textAlign="left"
-                      borderWidth={1}
-                      gap={2}
-                      borderColor="grey"
+                      as={NextLink}
+                      href={item.manageUrl}
+                      h="38px"
+                      px={4}
+                      rounded="9px"
+                      bg="var(--bt-accent)"
+                      color="#FFFFFF"
+                      fontSize="13.5px"
+                      fontWeight="600"
+                      _hover={{ bg: "var(--bt-accent-hover)" }}
                     >
-                      Claim Your Basetree Now
+                      Edit Profile
                     </Button>
-                  </NextLink>
-                </>
-              )}
+                    <Button
+                      as={NextLink}
+                      href={item.profileUrl}
+                      h="38px"
+                      px={3.5}
+                      rounded="9px"
+                      bg="var(--bt-bg)"
+                      color="var(--bt-ink)"
+                      border="1px solid var(--bt-border-strong)"
+                      fontSize="13.5px"
+                      fontWeight="500"
+                      leftIcon={<MdOutlineVisibility size={16} />}
+                      _hover={{ bg: "var(--bt-surface-2)" }}
+                    >
+                      View
+                    </Button>
+
+                    <Menu>
+                      <MenuButton
+                        as={IconButton}
+                        h="38px"
+                        w="38px"
+                        rounded="9px"
+                        aria-label={`More options for ${item.name}`}
+                        bg="var(--bt-bg)"
+                        border="1px solid var(--bt-border)"
+                        color="var(--bt-ink-muted)"
+                        _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
+                        icon={<RiMoreFill size={20} />}
+                      />
+                      <MenuList
+                        bg="var(--bt-surface)"
+                        border="1px solid var(--bt-border-strong)"
+                        rounded="12px"
+                        py={1.5}
+                      >
+                        {primaryName !== item.name && (
+                          <MenuItem
+                            bg="transparent"
+                            color="var(--bt-ink)"
+                            fontSize="14px"
+                            _hover={{ bg: "var(--bt-surface-2)" }}
+                            isDisabled={settingPrimary === item.name}
+                            onClick={() => handleSetPrimaryName(item.name)}
+                          >
+                            {settingPrimary === item.name
+                              ? "Setting Primary…"
+                              : "Set as Primary Name"}
+                          </MenuItem>
+                        )}
+                        <MenuItem
+                          as={Link}
+                          href={`${ETHERSCAN_URLS.base}${BASENAMES_CONTRACT}`}
+                          isExternal
+                          bg="transparent"
+                          color="var(--bt-ink)"
+                          fontSize="14px"
+                          _hover={{ bg: "var(--bt-surface-2)" }}
+                        >
+                          View on BaseScan
+                        </MenuItem>
+                      </MenuList>
+                    </Menu>
+                  </HStack>
+                </Flex>
+              ))}
+            </Stack>
+          ) : (
+            <Center
+              py={14}
+              px={6}
+              rounded="16px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              flexDirection="column"
+              gap={4}
+              textAlign="center"
+            >
+              <Heading
+                as="h2"
+                fontFamily="heading"
+                fontSize="20px"
+                fontWeight="600"
+                color="var(--bt-ink)"
+              >
+                {searchText
+                  ? `No Basenames matching "${searchText}"`
+                  : `No Basenames found on ${truncAddress(connectedAccount)}`}
+              </Heading>
+              <Text fontSize="14.5px" color="var(--bt-ink-muted)" maxW="460px">
+                {searchText
+                  ? "Try clearing your filter or claim a new Basename."
+                  : "Register a .base.eth domain on Base, or open a Basename directly below if you are an approved manager."}
+              </Text>
+              <Button
+                as={NextLink}
+                href="/app"
+                h="42px"
+                px={5}
+                rounded="10px"
+                bg="var(--bt-accent)"
+                color="#FFFFFF"
+                fontWeight="600"
+                fontSize="14px"
+                _hover={{ bg: "var(--bt-accent-hover)" }}
+              >
+                Claim Your Basename
+              </Button>
             </Center>
           )}
-        </Box>
+
+          {/* Direct manage by name (helpful for approved managers / delegated wallets) */}
+          {isConnected && (
+            <Flex
+              as="form"
+              onSubmit={handleDirectOpen}
+              p={4}
+              rounded="14px"
+              bg="var(--bt-surface)"
+              border="1px solid var(--bt-border)"
+              direction={["column", "row"]}
+              align={["stretch", "center"]}
+              justify="space-between"
+              gap={3}
+            >
+              <Stack spacing={0.5}>
+                <Text fontSize="14px" fontWeight="600" color="var(--bt-ink)">
+                  Open a Basename directly
+                </Text>
+                <Text fontSize="13px" color="var(--bt-ink-muted)">
+                  Manage any `.base.eth` domain where your wallet is owner or approved manager.
+                </Text>
+              </Stack>
+              <HStack spacing={2} minW={["100%", "340px"]}>
+                <Input
+                  value={directName}
+                  onChange={(e) => setDirectName(e.target.value)}
+                  placeholder="basetree.base.eth"
+                  h="38px"
+                  bg="var(--bt-bg)"
+                  border="1px solid var(--bt-border)"
+                  rounded="9px"
+                  fontFamily="mono"
+                  fontSize="13px"
+                  color="var(--bt-ink)"
+                />
+                <Button
+                  type="submit"
+                  h="38px"
+                  px={4}
+                  rounded="9px"
+                  bg="var(--bt-surface-2)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border-strong)"
+                  fontSize="13px"
+                  fontWeight="600"
+                  _hover={{ bg: "var(--bt-accent)", borderColor: "var(--bt-accent)" }}
+                >
+                  Open
+                </Button>
+              </HStack>
+            </Flex>
+          )}
+        </Stack>
       </Container>
     </Box>
   );
 }
-
-export default ManageSection;

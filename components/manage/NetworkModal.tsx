@@ -21,13 +21,13 @@ import { capFirstLetter, truncAddress } from 'core/utils';
 import { Base } from 'components/logos';
 import EthAddressInput from './EthAddressInput';
 import { FaEthereum } from 'react-icons/fa';
-import { useActiveAccount } from 'thirdweb/react';
+import { useAccount } from 'wagmi';
 
 export default function NetworkModal() {
   const { colorMode } = useColorMode();
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [network, setNetwork] = useAtom(nftsNetworkAtom);
-  const eth = useActiveAccount()?.address;
+  const eth = useAccount().address;
 
   return (
     <>

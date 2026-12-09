@@ -1,64 +1,53 @@
-import {
-  Accordion,
-  AccordionButton,
-  AccordionIcon,
-  AccordionItem,
-  AccordionPanel,
-  Button,
-  Flex,
-  Stack,
-  Textarea,
-  Text,
-  useColorMode,
-  useMediaQuery,
-  useDisclosure,
-} from '@chakra-ui/react';
-import { bioAtom } from 'core/atoms';
-import { useAtom } from 'jotai';
+import { Box, Flex, Stack, Text, Textarea } from "@chakra-ui/react";
+import { bioAtom } from "core/atoms";
+import { useAtom } from "jotai";
 
 export default function BioTextInput() {
-  const { colorMode } = useColorMode();
   const [bio, setBio] = useAtom(bioAtom);
-  const [notMobile] = useMediaQuery('(min-width: 768px)');
-  const { onToggle , isOpen} = useDisclosure();
-  return (
-    <Accordion
-      allowToggle
-      allowMultiple={false}
-      className='bio'
-      borderRadius={10}
-      minWidth={'100%'}
-      size="lg"
-      backgroundColor={colorMode === 'dark' ? 'whiteAlpha.100' : 'blackAlpha.100'}
-      display={'flex'}>
-      <AccordionItem border={0} borderRadius={10} width={'100%'}>
-        <AccordionButton minWidth={'100%'} as={Button} size="lg" _expanded={{bgColor: 'blackAlpha.50'}}>
-          <Flex gap={2} alignItems={'center'} textAlign="left" width={notMobile ? '100%' : '100%'}>
-            <Text fontWeight={'bold'} display={'flex'} flex={1} fontSize={'xl'}>
-              Bio
-            </Text>
-            <AccordionIcon />
-          </Flex>
-        </AccordionButton>
+  const maxLen = 160;
 
-        <AccordionPanel py={4} minWidth="100%">
-          <Stack gap={2}>
-            <Textarea
-              minWidth="xs"
-              rows={3}
-              maxLength={150}
-              placeholder={"Web3 Content Creator @Metaverse ..."}
-              size="lg"
-              bg={colorMode === 'dark' ? 'whiteAlpha.100' : 'blackAlpha.100'}
-              variant="outline"
-              border="none"
-              resize={'none'}
-              value={bio}
-              onChange={(e) => setBio(e.currentTarget.value)}
-            />
-          </Stack>
-        </AccordionPanel>
-      </AccordionItem>
-    </Accordion>
+  return (
+    <Box
+      p={5}
+      rounded="14px"
+      bg="var(--bt-surface)"
+      border="1px solid var(--bt-border)"
+      w="100%"
+      className="bio"
+    >
+      <Stack spacing={2.5}>
+        <Flex align="center" justify="space-between">
+          <Text
+            fontFamily="mono"
+            fontSize="11px"
+            textTransform="uppercase"
+            letterSpacing="0.08em"
+            color="var(--bt-ink-muted)"
+          >
+            Bio
+          </Text>
+          <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)">
+            {bio.length}/{maxLen}
+          </Text>
+        </Flex>
+
+        <Textarea
+          w="100%"
+          rows={3}
+          maxLength={maxLen}
+          placeholder="Short description shown on your BaseTree profile and share card…"
+          rounded="10px"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border-strong)"
+          fontSize="15px"
+          color="var(--bt-ink)"
+          _placeholder={{ color: "var(--bt-ink-muted)" }}
+          _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+          resize="vertical"
+          value={bio}
+          onChange={(e) => setBio(e.currentTarget.value)}
+        />
+      </Stack>
+    </Box>
   );
 }

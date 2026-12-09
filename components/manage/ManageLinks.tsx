@@ -1,18 +1,5 @@
-import {
-  Stack,
-  Accordion,
-  AccordionItem,
-  AccordionButton,
-  AccordionIcon,
-  AccordionPanel,
-  Button,
-  Text,
-  Flex,
-  useMediaQuery,
-  useColorMode,
-  useToast,
-} from "@chakra-ui/react";
-import React, { useEffect, ReactNode, useState } from "react";
+import { Box, Flex, Stack, Text, useToast } from "@chakra-ui/react";
+import React, { useEffect, ReactNode } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { linksArrayAtom, linksAtom, useLineIconsAtom } from "core/atoms";
 import { LinkIcon } from "components/logos";
@@ -20,12 +7,36 @@ import { SortableContainer, SortableElement } from "react-sortable-hoc";
 import { arrayMoveImmutable } from "array-move";
 import AddLinkButton from "./AddLinkButton";
 import ManageLink from "./ManageLink";
-import { capFirstLetter, arrayRemove, setOrderInCustomLinks } from "core/utils";
-import { CustomLink, SortableItemProps, SortableConProps, Styles } from "types";
-import { EMAIL_URL, IPFS_IMAGE_URI } from "core/utils/constants";
+import { arrayRemove, setOrderInCustomLinks } from "core/utils";
+import {
+  CustomLink,
+  SortableItemProps,
+  SortableConProps,
+  Styles,
+} from "types";
+import { IPFS_IMAGE_URI } from "core/utils/constants";
 import useUploadJsonFile from "core/lib/hooks/use-upload";
-import { client } from "components/walletConnect";
-import AccordionWrapper from "./AccordionWrapper";
+
+const SortableCon = SortableContainer<SortableConProps>(
+  ({ children }: { children: ReactNode }) => (
+    <ul style={{ margin: 0, padding: 0 }}>{children}</ul>
+  )
+);
+
+// @ts-ignore
+const SortableItem = SortableElement<SortableItemProps>(
+  ({ children }: { children: ReactNode }) => (
+    <li
+      style={{
+        listStyleType: "none",
+        padding: 0,
+        margin: "10px 0",
+      }}
+    >
+      {children}
+    </li>
+  )
+);
 
 interface Props {
   json: any;
@@ -35,17 +46,8 @@ export default function ManageLinks({ json }: Props) {
   const useLineIcons = useAtomValue(useLineIconsAtom);
   const [linksArray, setLinksArray] = useAtom(linksArrayAtom);
   const [links, setLinks] = useAtom(linksAtom);
-  const [notMobile] = useMediaQuery("(min-width: 800px)");
-  const { colorMode } = useColorMode();
   const toast = useToast();
-  const SortableCon = SortableContainer<SortableConProps>(
-    ({ children }: { children: ReactNode }) => {
-      return <ul>{children}</ul>;
-    }
-  );
-  const { isLoading, data, hasError, uploadJsonFile } = useUploadJsonFile({
-    client: client,
-  });
+  const { uploadJsonFile } = useUploadJsonFile();
 
   const setEditedLinks = async (
     index: number,
@@ -56,37 +58,33 @@ export default function ManageLinks({ json }: Props) {
     styles: Styles
   ) => {
     let __content = content;
-    if (content.length > 300) {
+    if (content && content.length > 2000 && !content.startsWith("ipfs://")) {
       toast({
-        title: "Uploading to IPFS",
-        description: "Uploading link content to IPFS to reduce gas costs",
+        title: "Uploading block content to IPFS",
         status: "loading",
         duration: null,
         isClosable: false,
       });
-      __content = await uploadJsonFile(
+      const uploadRes = await uploadJsonFile(
         JSON.stringify(content),
         title.replaceAll(" ", "-")
       );
-      if (hasError) {
-        toast.closeAll();
+      toast.closeAll();
+      if (uploadRes.error || !uploadRes.uri) {
         toast({
-          title: "Error on Uploading to IPFS",
-          description: `Can not upload to IPFS, please check your network. If the problem presists, please contact ${EMAIL_URL.replace(
-            "mailto:",
-            ""
-          )}`,
-          status: "warning",
+          title: "IPFS upload failed",
+          description:
+            uploadRes.error || "Could not upload large content to IPFS.",
+          status: "error",
+          duration: 6000,
           isClosable: true,
         });
         return;
-      } else {
-        toast.closeAll();
       }
-      //console.log("Link too bug",__content);
+      __content = uploadRes.uri;
     }
 
-    let _newLinksArray = linksArray.map((item, ind) =>
+    const _newLinksArray = linksArray.map((item, ind) =>
       ind === index
         ? {
             type: item.type,
@@ -96,141 +94,141 @@ export default function ManageLinks({ json }: Props) {
             content: __content,
             styles,
           }
-        : {
-            type: item.type,
-            title: item.title,
-            url: item.url,
-            image: item.image,
-            content: item.content,
-            styles: item.styles,
-          }
+        : item
     );
     setLinksArray(_newLinksArray);
-    const _links = setOrderInCustomLinks(_newLinksArray);
-    setLinks(_links);
+    setLinks(setOrderInCustomLinks([..._newLinksArray]));
   };
 
   const removeLink = (index: number) => {
-    // Remove the link at the given index
     const _newLinksArray = arrayRemove(linksArray, index);
-
-    // Update the styles.order property for the remaining items
     const updatedLinksArray = _newLinksArray.map(
       (link: CustomLink, idx: number) => ({
         ...link,
         styles: {
           ...(link.styles || {}),
-          order: idx, // Set the new order based on the updated index
+          order: idx,
         },
       })
     );
-
-    // Set the updated links array
     setLinksArray(updatedLinksArray);
     setLinks(updatedLinksArray);
   };
 
-  // @ts-ignore: Unreachable code error
-  const SortableItem = SortableElement<SortableItemProps>(
-    ({ children }: { children: ReactNode }) => (
-      <li
-        style={{
-          listStyleType: "none",
-          padding: "0px 0px",
-          margin: "12px 0px",
-        }}
-      >
-        {children}
-      </li>
-    )
-  );
-
   useEffect(() => {
-    let _links: CustomLink[] = [];
-    if (json?.links) {
-      json?.links.map((link: CustomLink) => {
-        _links.push({
+    if (json?.links && Array.isArray(json.links)) {
+      const ordered = setOrderInCustomLinks(
+        json.links.map((link: CustomLink) => ({
           type: link.type,
           title: link.title,
           url: link.url,
           image: link.image,
           content: link.content,
           styles: link.styles,
-        });
-      });
+        }))
+      );
+      setLinksArray(ordered);
+      setLinks(ordered);
+    } else {
+      setLinksArray([]);
+      setLinks([]);
     }
+  }, [json?.links]);
 
-    if (_links.length > 0) {
-      // @ts-ignore: Unreachable code error
-      setLinksArray(setOrderInCustomLinks(_links));
-      setLinks(setOrderInCustomLinks(_links));
-    }
-  }, [json.links]);
-
-  // @ts-ignore: Unreachable code error
-  const onSortEnd = ({ oldIndex, newIndex }) => {
-    // Reorder the array using arrayMoveImmutable
+  const onSortEnd = ({
+    oldIndex,
+    newIndex,
+  }: {
+    oldIndex: number;
+    newIndex: number;
+  }) => {
     const newLinksArray = arrayMoveImmutable(links, oldIndex, newIndex);
-
-    // Update the styles.order property to reflect the new order
     const updatedLinksArray = newLinksArray.map((link, index) => ({
       ...link,
       styles: {
         ...(link.styles || {}),
-        order: index, // Set the new order based on the index
+        order: index,
       },
     }));
-
-    // Set the reordered and updated links array
     setLinksArray(updatedLinksArray);
     setLinks(updatedLinksArray);
   };
 
   return (
-    <>
-      {links && (
-        <AccordionWrapper icon="RiAppsLine" title={"Links & Content"}>
-          <Stack gap={2}>
-            <AddLinkButton />
+    <Box
+      p={5}
+      rounded="14px"
+      bg="var(--bt-surface)"
+      border="1px solid var(--bt-border)"
+      w="100%"
+    >
+      <Stack spacing={3}>
+        <Flex align="center" justify="space-between">
+          <Text
+            fontFamily="mono"
+            fontSize="11px"
+            textTransform="uppercase"
+            letterSpacing="0.08em"
+            color="var(--bt-ink-muted)"
+          >
+            Blocks &amp; Links ({links.length})
+          </Text>
+          <Text fontSize="12px" color="var(--bt-ink-muted)">
+            Drag handle to reorder
+          </Text>
+        </Flex>
 
-            <SortableCon onSortEnd={onSortEnd} useDragHandle>
-              <>
-                {links.map((item, index) => (
-                  <SortableItem
-                    key={`item-${item.title}-${index}`}
-                    index={index}
-                  >
-                    <>
-                      <ManageLink
-                        icon={
-                          <LinkIcon
-                            type={item.styles?.icon ?? item.type}
-                            line={useLineIcons}
-                            size={
-                              String(item.styles?.icon).includes(IPFS_IMAGE_URI)
-                                ? "md"
-                                : "28px"
-                            }
-                          />
+        <AddLinkButton />
+
+        {links.length === 0 ? (
+          <Box
+            py={8}
+            px={4}
+            textAlign="center"
+            rounded="10px"
+            bg="var(--bt-bg)"
+            border="1px dashed var(--bt-border-strong)"
+          >
+            <Text fontSize="14px" color="var(--bt-ink-muted)">
+              No blocks yet. Add a link, donation button, video, or NFT gallery above.
+            </Text>
+          </Box>
+        ) : (
+          <SortableCon onSortEnd={onSortEnd} useDragHandle>
+            <>
+              {links.map((item, index) => (
+                <SortableItem
+                  key={`item-${item.type}-${index}`}
+                  index={index}
+                >
+                  <ManageLink
+                    icon={
+                      <LinkIcon
+                        type={item.styles?.icon ?? item.type}
+                        line={useLineIcons}
+                        size={
+                          String(item.styles?.icon).includes(IPFS_IMAGE_URI)
+                            ? "md"
+                            : "24px"
                         }
-                        title={item.title}
-                        image={item.image}
-                        url={item.url}
-                        type={item.type}
-                        content={item.content}
-                        styles={item.styles}
-                        ind={index}
-                        setUrl={setEditedLinks}
-                        removeUrl={removeLink}
                       />
-                    </>
-                  </SortableItem>
-                ))}
-              </>
-            </SortableCon>
-          </Stack>
-        </AccordionWrapper>
-      )}
-    </>
+                    }
+                    title={item.title}
+                    image={item.image}
+                    url={item.url}
+                    type={item.type}
+                    content={item.content}
+                    styles={item.styles}
+                    ind={index}
+                    setUrl={setEditedLinks}
+                    removeUrl={removeLink}
+                  />
+                </SortableItem>
+              ))}
+            </>
+          </SortableCon>
+        )}
+      </Stack>
+    </Box>
   );
 }
