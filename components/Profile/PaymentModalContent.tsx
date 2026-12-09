@@ -11,11 +11,10 @@ import {
   InputGroup,
   InputLeftElement,
   InputRightElement,
+  Select,
   Spinner,
   Stack,
   Text,
-  Wrap,
-  WrapItem,
   useToast,
 } from "@chakra-ui/react";
 import {
@@ -607,360 +606,363 @@ export default function PaymentModalContent({
   }
 
   return (
-    <Stack spacing={4}>
-      {/* Network Selector */}
-      <Stack spacing={2}>
-        <Flex align="center" justify="space-between" gap={2}>
-          <Text
-            fontFamily="mono"
-            fontSize="11px"
-            textTransform="uppercase"
-            letterSpacing="0.08em"
-            color="var(--bt-ink-muted)"
-          >
-            Network
-          </Text>
-          {isEvmNetwork ? (
-            <HStack
-              spacing={0.5}
-              p="2px"
-              rounded="full"
-              bg="var(--bt-bg)"
-              border="1px solid var(--bt-border)"
-            >
-              <Button
-                size="xs"
-                h="24px"
-                px={2.5}
-                rounded="full"
-                bg={evmPayView === "wallet" ? "var(--bt-accent)" : "transparent"}
-                color={evmPayView === "wallet" ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                fontSize="11px"
-                fontWeight="600"
-                leftIcon={<RiWallet3Line size={12} />}
-                _hover={{ color: "#FFFFFF" }}
-                onClick={() => setEvmPayView("wallet")}
-              >
-                Wallet
-              </Button>
-              <Button
-                size="xs"
-                h="24px"
-                px={2.5}
-                rounded="full"
-                bg={evmPayView === "swap" ? "var(--bt-accent)" : "transparent"}
-                color={evmPayView === "swap" ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                fontSize="11px"
-                fontWeight="600"
-                leftIcon={<RiSwapLine size={12} />}
-                _hover={{ color: "#FFFFFF" }}
-                onClick={() => setEvmPayView("swap")}
-              >
-                Swap
-              </Button>
-              <Button
-                size="xs"
-                h="24px"
-                px={2.5}
-                rounded="full"
-                bg={evmPayView === "qr" ? "var(--bt-accent)" : "transparent"}
-                color={evmPayView === "qr" ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                fontSize="11px"
-                fontWeight="600"
-                leftIcon={<RiQrCodeLine size={12} />}
-                _hover={{ color: "#FFFFFF" }}
-                onClick={() => setEvmPayView("qr")}
-              >
-                QR
-              </Button>
-            </HStack>
-          ) : (
-            <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)">
-              {networkKey === "solana"
-                ? effectiveSolanaRecipient
-                  ? truncAddress(effectiveSolanaRecipient)
-                  : "No Solana wallet"
-                : effectiveBitcoinRecipient
+    <Stack spacing={3.5}>
+      {/* Top Recipient + Payment Method Bar */}
+      <Flex
+        align="center"
+        justify="space-between"
+        gap={2}
+        flexWrap="wrap"
+      >
+        <Text
+          fontFamily="mono"
+          fontSize="11px"
+          color="var(--bt-ink-muted)"
+          noOfLines={1}
+        >
+          To{" "}
+          <Box as="span" color="var(--bt-ink)" fontWeight="600">
+            {recipientLabel ||
+              (networkKey === "solana"
+                ? truncAddress(effectiveSolanaRecipient)
+                : networkKey === "bitcoin"
                 ? truncAddress(effectiveBitcoinRecipient)
-                : "No BTC wallet"}
-            </Text>
-          )}
-        </Flex>
-        <Wrap spacing={1.5}>
-          {PAYMENT_CHAINS.map((c) => {
-            const active = networkKey === c.chainKey;
-            return (
-              <WrapItem key={c.id}>
-                <Button
-                  size="xs"
-                  h="32px"
-                  px={3}
-                  rounded="full"
-                  bg={active ? c.accentColor : "var(--bt-bg)"}
-                  color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                  border="1px solid"
-                  borderColor={active ? c.accentColor : "var(--bt-border)"}
-                  fontWeight="600"
-                  fontSize="12px"
-                  _hover={{
-                    color: "#FFFFFF",
-                    borderColor: c.accentColor,
-                  }}
-                  onClick={() => handleNetworkSwitch(c.chainKey)}
-                  gap={1.5}
-                >
-                  <ChainLogo chain={c.chainKey} size={15} />
-                  {c.name}
-                </Button>
-              </WrapItem>
-            );
-          })}
-          {showSolanaTab && (
-            <WrapItem>
-              <Button
-                size="xs"
-                h="32px"
-                px={3}
-                rounded="full"
-                bg={networkKey === "solana" ? "#14F195" : "var(--bt-bg)"}
-                color={networkKey === "solana" ? "#05070A" : "var(--bt-ink-muted)"}
-                border="1px solid"
-                borderColor={networkKey === "solana" ? "#14F195" : "var(--bt-border)"}
-                fontWeight="700"
-                fontSize="12px"
-                gap={1.5}
-                _hover={{
-                  color: networkKey === "solana" ? "#05070A" : "#FFFFFF",
-                  borderColor: "#14F195",
-                }}
-                onClick={() => handleNetworkSwitch("solana")}
-              >
-                <ChainLogo chain="solana" size={15} />
-                Solana
-              </Button>
-            </WrapItem>
-          )}
-          {showBitcoinTab && (
-            <WrapItem>
-              <Button
-                size="xs"
-                h="32px"
-                px={3}
-                rounded="full"
-                bg={networkKey === "bitcoin" ? "#F7931A" : "var(--bt-bg)"}
-                color={networkKey === "bitcoin" ? "#05070A" : "var(--bt-ink-muted)"}
-                border="1px solid"
-                borderColor={networkKey === "bitcoin" ? "#F7931A" : "var(--bt-border)"}
-                fontWeight="700"
-                fontSize="12px"
-                gap={1.5}
-                _hover={{
-                  color: networkKey === "bitcoin" ? "#05070A" : "#FFFFFF",
-                  borderColor: "#F7931A",
-                }}
-                onClick={() => handleNetworkSwitch("bitcoin")}
-              >
-                <TokenLogo sym="BTC" size={15} />
-                Bitcoin
-              </Button>
-            </WrapItem>
-          )}
-        </Wrap>
-      </Stack>
-
-      {/* Token Selector (Quick pills + Search any token via LI.FI / Jupiter) */}
-      {networkKey !== "bitcoin" && !(isEvmNetwork && evmPayView === "swap") && (
-        <Stack spacing={2}>
-          <Flex align="center" justify="space-between">
-            <Text
-              fontFamily="mono"
-              fontSize="11px"
-              textTransform="uppercase"
-              letterSpacing="0.08em"
-              color="var(--bt-ink-muted)"
-            >
-              Asset
-            </Text>
-            {!selectedToken.isNative && (
-              <Text fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)">
-                Contract: {truncAddress(selectedToken.address)} · {resolvedDecimals}d
-              </Text>
-            )}
-          </Flex>
-
-          <Flex gap={1.5} flexWrap="wrap" align="center">
-            {quickTokens.map((tok) => {
-              const active =
-                selectedToken.address.toLowerCase() === tok.address.toLowerCase();
-              return (
-                <Button
-                  key={`${networkKey}-${tok.address}`}
-                  size="sm"
-                  h="36px"
-                  px={3}
-                  rounded="10px"
-                  bg={active ? "rgba(0, 82, 255, 0.16)" : "var(--bt-bg)"}
-                  color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
-                  border="1px solid"
-                  borderColor={active ? "var(--bt-accent)" : "var(--bt-border)"}
-                  fontSize="12.5px"
-                  fontWeight="600"
-                  gap={1.5}
-                  onClick={() => handleSelectToken(tok)}
-                >
-                  <TokenLogo
-                    sym={tok.symbol}
-                    size={18}
-                    src={tok.logoUrl}
-                    address={tok.address}
-                    chainId={networkKey === "solana" ? "solana" : chainConfig.id}
-                  />
-                  {tok.symbol}
-                </Button>
-              );
-            })}
-
-            {/* Show active custom/searched token pill if not in quickTokens */}
-            {!quickTokens.some(
-              (t) =>
-                t.address.toLowerCase() === selectedToken.address.toLowerCase()
-            ) && (
-              <Badge
-                px={2.5}
-                h="36px"
-                display="inline-flex"
-                alignItems="center"
-                gap={1.5}
-                rounded="10px"
-                bg="rgba(0, 82, 255, 0.2)"
-                color="#FFFFFF"
-                border="1px solid var(--bt-accent)"
-                fontSize="12.5px"
-                fontWeight="600"
-                textTransform="none"
-              >
-                <TokenLogo
-                  sym={resolvedSymbol}
-                  size={18}
-                  src={selectedToken.logoUrl}
-                  address={selectedToken.address}
-                  chainId={networkKey === "solana" ? "solana" : chainConfig.id}
-                />
-                {resolvedSymbol}
-              </Badge>
-            )}
-
+                : truncAddress(effectiveEvmRecipient))}
+          </Box>
+        </Text>
+        {isEvmNetwork && (
+          <HStack
+            spacing={0.5}
+            p="2px"
+            rounded="full"
+            bg="var(--bt-bg)"
+            border="1px solid var(--bt-border-strong)"
+          >
             <Button
-              size="sm"
-              h="36px"
-              px={3}
-              rounded="10px"
-              bg={searchOpen ? "var(--bt-surface-2)" : "var(--bt-bg)"}
-              color="var(--bt-ink)"
-              border="1px solid"
-              borderColor={searchOpen ? "var(--bt-accent)" : "var(--bt-border)"}
-              fontSize="12px"
+              size="xs"
+              h="26px"
+              px={2.5}
+              rounded="full"
+              bg={evmPayView === "wallet" ? "var(--bt-accent)" : "transparent"}
+              color={evmPayView === "wallet" ? "#FFFFFF" : "var(--bt-ink-muted)"}
+              fontSize="11px"
               fontWeight="600"
-              leftIcon={searchOpen ? <RiCloseLine size={14} /> : <RiSearchLine size={14} />}
-              onClick={() => setSearchOpen((prev) => !prev)}
+              leftIcon={<RiWallet3Line size={12} />}
+              _hover={{ color: "#FFFFFF" }}
+              onClick={() => setEvmPayView("wallet")}
             >
-              {searchOpen ? "Close" : "Any token"}
+              Direct
             </Button>
-          </Flex>
-
-          {searchOpen && (
-            <Box
-              p={3}
-              rounded="12px"
-              bg="var(--bt-bg)"
-              border="1px solid var(--bt-border-strong)"
+            <Button
+              size="xs"
+              h="26px"
+              px={2.5}
+              rounded="full"
+              bg={evmPayView === "swap" ? "var(--bt-accent)" : "transparent"}
+              color={evmPayView === "swap" ? "#FFFFFF" : "var(--bt-ink-muted)"}
+              fontSize="11px"
+              fontWeight="600"
+              leftIcon={<RiSwapLine size={12} />}
+              _hover={{ color: "#FFFFFF" }}
+              onClick={() => setEvmPayView("swap")}
             >
-              <InputGroup size="sm" mb={2.5}>
-                <InputLeftElement pointerEvents="none" color="var(--bt-ink-muted)">
-                  <RiSearchLine size={14} />
-                </InputLeftElement>
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={
-                    networkKey === "solana"
-                      ? "Search SPL token (JUP, BONK, WIF) or mint…"
-                      : "Search symbol (USDT, AERO, DEGEN, cbBTC) or paste 0x…"
-                  }
-                  rounded="8px"
-                  bg="var(--bt-surface)"
-                  border="1px solid var(--bt-border)"
-                  color="var(--bt-ink)"
-                  fontSize="12.5px"
-                  autoFocus
-                  _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
-                />
-                {isSearching && (
-                  <InputRightElement>
-                    <Spinner size="xs" color="var(--bt-accent)" />
-                  </InputRightElement>
-                )}
-              </InputGroup>
+              Swap
+            </Button>
+            <Button
+              size="xs"
+              h="26px"
+              px={2.5}
+              rounded="full"
+              bg={evmPayView === "qr" ? "var(--bt-accent)" : "transparent"}
+              color={evmPayView === "qr" ? "#FFFFFF" : "var(--bt-ink-muted)"}
+              fontSize="11px"
+              fontWeight="600"
+              leftIcon={<RiQrCodeLine size={12} />}
+              _hover={{ color: "#FFFFFF" }}
+              onClick={() => setEvmPayView("qr")}
+            >
+              QR
+            </Button>
+          </HStack>
+        )}
+      </Flex>
 
-              <Stack spacing={1} maxH="180px" overflowY="auto">
-                {searchResults.length === 0 && !isSearching ? (
-                  <Text fontSize="12px" color="var(--bt-ink-muted)" py={2} textAlign="center">
-                    No matching tokens found on {networkKey}.
+      {/* Network & Asset Card (hidden in Swap mode since SwapToPayPanel renders its own From/To selectors) */}
+      {!(isEvmNetwork && evmPayView === "swap") && (
+        <Box
+          p={3.5}
+          rounded="12px"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+        >
+          <Stack spacing={3}>
+            {/* Network Select Box */}
+            <Stack spacing={1.5}>
+              <Flex align="center" justify="space-between" gap={2}>
+                <Text
+                  fontFamily="mono"
+                  fontSize="10.5px"
+                  textTransform="uppercase"
+                  letterSpacing="0.08em"
+                  color="var(--bt-ink-muted)"
+                >
+                  Network
+                </Text>
+                {!isEvmNetwork && (
+                  <Text fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)">
+                    {networkKey === "solana"
+                      ? effectiveSolanaRecipient
+                        ? truncAddress(effectiveSolanaRecipient)
+                        : "No Solana wallet"
+                      : effectiveBitcoinRecipient
+                      ? truncAddress(effectiveBitcoinRecipient)
+                      : "No BTC wallet"}
                   </Text>
-                ) : (
-                  searchResults.map((tok) => (
-                    <Flex
-                      key={`${tok.chainKey}-${tok.address}`}
-                      px={2.5}
-                      py={2}
-                      rounded="8px"
-                      align="center"
-                      justify="space-between"
-                      cursor="pointer"
-                      _hover={{ bg: "var(--bt-surface)" }}
-                      onClick={() =>
-                        handleSelectToken({
-                          symbol: tok.symbol,
-                          name: tok.name,
-                          address: tok.address,
-                          decimals: tok.decimals,
-                          isNative: tok.isNative,
-                          logoUrl: tok.logoUrl,
-                        })
-                      }
-                    >
-                      <HStack spacing={2.5} minW={0}>
+                )}
+              </Flex>
+              <HStack spacing={2.5}>
+                <Center
+                  w="38px"
+                  h="38px"
+                  rounded="9px"
+                  bg="var(--bt-surface)"
+                  border="1px solid var(--bt-border-strong)"
+                  flexShrink={0}
+                >
+                  {networkKey === "bitcoin" ? (
+                    <TokenLogo sym="BTC" size={20} />
+                  ) : (
+                    <ChainLogo chain={networkKey} size={20} />
+                  )}
+                </Center>
+                <Select
+                  value={networkKey}
+                  onChange={(e) =>
+                    handleNetworkSwitch(e.target.value as ActiveNetworkKey)
+                  }
+                  h="38px"
+                  rounded="9px"
+                  bg="var(--bt-surface)"
+                  border="1px solid var(--bt-border-strong)"
+                  color="var(--bt-ink)"
+                  fontSize="13.5px"
+                  fontWeight="600"
+                  iconColor="var(--bt-ink-muted)"
+                  _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+                  sx={{
+                    option: {
+                      background: "#10151E",
+                      color: "#F4F6FA",
+                    },
+                  }}
+                >
+                  {PAYMENT_CHAINS.map((c) => (
+                    <option key={c.id} value={c.chainKey}>
+                      {c.name} ({c.nativeSymbol})
+                    </option>
+                  ))}
+                  {showSolanaTab && <option value="solana">Solana (SOL / SPL)</option>}
+                  {showBitcoinTab && <option value="bitcoin">Bitcoin (BTC)</option>}
+                </Select>
+              </HStack>
+            </Stack>
+
+            {/* Token Selector (Quick pills + Search any token via LI.FI / Jupiter) */}
+            {networkKey !== "bitcoin" && (
+              <Stack spacing={1.5}>
+                <Flex align="center" justify="space-between" gap={2}>
+                  <Text
+                    fontFamily="mono"
+                    fontSize="10.5px"
+                    textTransform="uppercase"
+                    letterSpacing="0.08em"
+                    color="var(--bt-ink-muted)"
+                  >
+                    Token
+                  </Text>
+                  {!selectedToken.isNative && (
+                    <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
+                      {truncAddress(selectedToken.address)} · {resolvedDecimals}d
+                    </Text>
+                  )}
+                </Flex>
+
+                <Flex gap={1.5} flexWrap="wrap" align="center">
+                  {quickTokens.map((tok) => {
+                    const active =
+                      selectedToken.address.toLowerCase() === tok.address.toLowerCase();
+                    return (
+                      <Button
+                        key={`${networkKey}-${tok.address}`}
+                        size="sm"
+                        h="34px"
+                        px={2.5}
+                        rounded="8px"
+                        bg={active ? "rgba(0, 82, 255, 0.18)" : "var(--bt-surface)"}
+                        color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
+                        border="1px solid"
+                        borderColor={active ? "var(--bt-accent)" : "var(--bt-border)"}
+                        fontSize="12px"
+                        fontWeight="600"
+                        gap={1.5}
+                        onClick={() => handleSelectToken(tok)}
+                      >
                         <TokenLogo
                           sym={tok.symbol}
-                          size={22}
+                          size={16}
                           src={tok.logoUrl}
                           address={tok.address}
-                          chainId={tok.chainId || tok.chainKey}
+                          chainId={networkKey === "solana" ? "solana" : chainConfig.id}
                         />
-                        <Stack spacing={0} minW={0}>
-                          <Text fontSize="12.5px" fontWeight="600" color="var(--bt-ink)" noOfLines={1}>
-                            {tok.symbol}{" "}
-                            <Box as="span" fontWeight="400" color="var(--bt-ink-muted)">
-                              · {tok.name}
-                            </Box>
-                          </Text>
-                          <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
-                            {tok.isNative ? "Native asset" : truncAddress(tok.address)}
-                          </Text>
-                        </Stack>
-                      </HStack>
-                      {tok.priceUsd !== undefined && (
-                        <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)" flexShrink={0}>
-                          ${tok.priceUsd < 0.01 ? tok.priceUsd.toFixed(5) : tok.priceUsd.toFixed(2)}
-                        </Text>
+                        {tok.symbol}
+                      </Button>
+                    );
+                  })}
+
+                  {/* Show active custom/searched token pill if not in quickTokens */}
+                  {!quickTokens.some(
+                    (t) =>
+                      t.address.toLowerCase() === selectedToken.address.toLowerCase()
+                  ) && (
+                    <Badge
+                      px={2.5}
+                      h="34px"
+                      display="inline-flex"
+                      alignItems="center"
+                      gap={1.5}
+                      rounded="8px"
+                      bg="rgba(0, 82, 255, 0.2)"
+                      color="#FFFFFF"
+                      border="1px solid var(--bt-accent)"
+                      fontSize="12px"
+                      fontWeight="600"
+                      textTransform="none"
+                    >
+                      <TokenLogo
+                        sym={resolvedSymbol}
+                        size={16}
+                        src={selectedToken.logoUrl}
+                        address={selectedToken.address}
+                        chainId={networkKey === "solana" ? "solana" : chainConfig.id}
+                      />
+                      {resolvedSymbol}
+                    </Badge>
+                  )}
+
+                  <Button
+                    size="sm"
+                    h="34px"
+                    px={2.5}
+                    rounded="8px"
+                    bg={searchOpen ? "var(--bt-surface-2)" : "var(--bt-surface)"}
+                    color="var(--bt-ink)"
+                    border="1px solid"
+                    borderColor={searchOpen ? "var(--bt-accent)" : "var(--bt-border)"}
+                    fontSize="11.5px"
+                    fontWeight="600"
+                    leftIcon={searchOpen ? <RiCloseLine size={13} /> : <RiSearchLine size={13} />}
+                    onClick={() => setSearchOpen((prev) => !prev)}
+                  >
+                    {searchOpen ? "Close" : "Any token"}
+                  </Button>
+                </Flex>
+
+                {searchOpen && (
+                  <Box
+                    p={2.5}
+                    rounded="10px"
+                    bg="var(--bt-surface)"
+                    border="1px solid var(--bt-border-strong)"
+                  >
+                    <InputGroup size="sm" mb={2}>
+                      <InputLeftElement pointerEvents="none" color="var(--bt-ink-muted)">
+                        <RiSearchLine size={13} />
+                      </InputLeftElement>
+                      <Input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={
+                          networkKey === "solana"
+                            ? "Search SPL token (JUP, BONK, WIF) or mint…"
+                            : "Search symbol (USDT, AERO, DEGEN, cbBTC) or 0x…"
+                        }
+                        rounded="8px"
+                        bg="var(--bt-bg)"
+                        border="1px solid var(--bt-border)"
+                        color="var(--bt-ink)"
+                        fontSize="12px"
+                        autoFocus
+                        _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+                      />
+                      {isSearching && (
+                        <InputRightElement>
+                          <Spinner size="xs" color="var(--bt-accent)" />
+                        </InputRightElement>
                       )}
-                    </Flex>
-                  ))
+                    </InputGroup>
+
+                    <Stack spacing={1} maxH="170px" overflowY="auto">
+                      {searchResults.length === 0 && !isSearching ? (
+                        <Text fontSize="12px" color="var(--bt-ink-muted)" py={2} textAlign="center">
+                          No matching tokens found on {networkKey}.
+                        </Text>
+                      ) : (
+                        searchResults.map((tok) => (
+                          <Flex
+                            key={`${tok.chainKey}-${tok.address}`}
+                            px={2.5}
+                            py={1.5}
+                            rounded="8px"
+                            align="center"
+                            justify="space-between"
+                            cursor="pointer"
+                            _hover={{ bg: "var(--bt-bg)" }}
+                            onClick={() =>
+                              handleSelectToken({
+                                symbol: tok.symbol,
+                                name: tok.name,
+                                address: tok.address,
+                                decimals: tok.decimals,
+                                isNative: tok.isNative,
+                                logoUrl: tok.logoUrl,
+                              })
+                            }
+                          >
+                            <HStack spacing={2} minW={0}>
+                              <TokenLogo
+                                sym={tok.symbol}
+                                size={20}
+                                src={tok.logoUrl}
+                                address={tok.address}
+                                chainId={tok.chainId || tok.chainKey}
+                              />
+                              <Stack spacing={0} minW={0}>
+                                <Text fontSize="12px" fontWeight="600" color="var(--bt-ink)" noOfLines={1}>
+                                  {tok.symbol}{" "}
+                                  <Box as="span" fontWeight="400" color="var(--bt-ink-muted)">
+                                    · {tok.name}
+                                  </Box>
+                                </Text>
+                                <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
+                                  {tok.isNative ? "Native asset" : truncAddress(tok.address)}
+                                </Text>
+                              </Stack>
+                            </HStack>
+                            {tok.priceUsd !== undefined && (
+                              <Text fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)" flexShrink={0}>
+                                ${tok.priceUsd < 0.01 ? tok.priceUsd.toFixed(5) : tok.priceUsd.toFixed(2)}
+                              </Text>
+                            )}
+                          </Flex>
+                        ))
+                      )}
+                    </Stack>
+                  </Box>
                 )}
               </Stack>
-            </Box>
-          )}
-        </Stack>
+            )}
+          </Stack>
+        </Box>
       )}
 
       {/* Amount + Presets (hidden in EVM QR receive mode and Swap mode) */}
