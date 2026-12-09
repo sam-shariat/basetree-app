@@ -1,4 +1,9 @@
 import { normalizeX402PriceUsdc } from "../x402/index.ts";
+import {
+  DEFAULT_DEAL_DESK_CONFIG,
+  normalizeDealDeskConfig,
+  type PublicDealDeskConfig,
+} from "./dealDesk.ts";
 
 export interface OwnerSkillDef {
   id: string;
@@ -51,6 +56,8 @@ export interface BasenameAiConfig {
   enabledTools: EnabledToolsMap;
   customSkills: OwnerSkillDef[];
   customTools: OwnerWebhookToolDef[];
+  /** Strictly non-sensitive public Deal Desk preferences (never webhook secrets) */
+  dealDesk?: PublicDealDeskConfig;
 }
 
 export const DEFAULT_ENABLED_TOOLS: EnabledToolsMap = {
@@ -74,6 +81,7 @@ export const DEFAULT_AI_CONFIG: BasenameAiConfig = {
   enabledTools: { ...DEFAULT_ENABLED_TOOLS },
   customSkills: [],
   customTools: [],
+  dealDesk: { ...DEFAULT_DEAL_DESK_CONFIG, categories: [...DEFAULT_DEAL_DESK_CONFIG.categories] },
 };
 
 export function normalizeCommand(raw: string): string {
@@ -102,6 +110,7 @@ export function normalizeAiConfig(raw?: Partial<BasenameAiConfig> | null): Basen
       enabledTools: { ...DEFAULT_ENABLED_TOOLS },
       customSkills: [],
       customTools: [],
+      dealDesk: normalizeDealDeskConfig(null),
     };
   }
 
@@ -180,6 +189,7 @@ export function normalizeAiConfig(raw?: Partial<BasenameAiConfig> | null): Basen
               : [],
           }))
       : [],
+    dealDesk: normalizeDealDeskConfig(raw.dealDesk as Record<string, any> | null),
   };
 }
 
@@ -192,6 +202,7 @@ export function isDefaultAiConfig(cfg: BasenameAiConfig): boolean {
     (!cfg.starterPrompts || cfg.starterPrompts.length === 0) &&
     cfg.customSkills.length === 0 &&
     cfg.customTools.length === 0 &&
+    !cfg.dealDesk?.enabled &&
     Object.entries(DEFAULT_ENABLED_TOOLS).every(
       ([k, v]) => (cfg.enabledTools as any)[k] === v
     )

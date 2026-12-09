@@ -1,8 +1,8 @@
 # Handoff — BaseTree
 
-## Active Task — Ready for Task 05 (Verified Agent-to-Agent Intros & Inbound Deal Desk)
+## Active Task — Base Grant Roadmap Complete (Tasks 01, 02, 03, 05, 06 Done; Task 04 Deferred)
 
-_Tasks 01, 02, 03, and 06 are complete and merged into `main` (Task 04 Farcaster Mini App / Paymaster deferred). Only Task 05 remains on the active Base Grant Roadmap._
+_All 5 active Base Grant Roadmap tasks are implemented, automated-tested (29/29 passing), live-verified, and merged cleanly into `main`. BaseTree Pro treasury updated to `0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5`._
 
 ## Active Base Grant Roadmap
 
@@ -27,7 +27,12 @@ _Tasks 01, 02, 03, and 06 are complete and merged into `main` (Task 04 Farcaster
   - [x] Built `components/Profile/SwapToPayPanel.tsx`, added `Wallet | Swap | QR` toggle & insufficient-balance swap CTA to `PaymentModalContent.tsx`, added `prepare_swap_payment` + `check_basename_availability` tools & inline cards (`ChatBlockCards.tsx`), and added Hero showcase prompt chips (`HeroSection.tsx`).
   - [x] Added 7 new automated tests (`registrar.test.ts`, `swapQuote.test.ts` — 14/14 total passing), passed `npx tsc --noEmit`, and live-verified `/api/basenames/check`, `/api/payments/swap-quote`, `/api/ai/chat`, and all page routes (`HTTP 200`).
 - [ ] **Task 04 — Base Mini App (Farcaster Mini App — deferred) & Optional Gasless Studio Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md) _(deferred)_
-- [ ] **Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk** → [docs/tasks/05-verified-agent-intros-and-deal-desk.md](tasks/05-verified-agent-intros-and-deal-desk.md)
+- [x] **Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk** → [docs/tasks/05-verified-agent-intros-and-deal-desk.md](tasks/05-verified-agent-intros-and-deal-desk.md)
+  - [x] Updated `DEFAULT_BASETREE_TREASURY` in `core/lib/billing/plans.ts` to `0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5`.
+  - [x] Built `core/lib/ai/dealDesk.ts` (strict non-sensitive public config schema stripping any webhook/secret fields, brief sanitizer, EIP-191 owner auth verifier, Discord/Slack/JSON webhook formatter) & `core/lib/ai/dealDeskStore.ts` (pluggable KV/file/memory private destination + inbox store).
+  - [x] Built `pages/api/ai/deal-desk/destination.ts` (masked GET + EIP-191 owner-signed save/test/clear/inbox POST with SSRF guard) and `pages/api/ai/deal-desk/submit.ts` (rate-limited, Base wallet footprint enrichment, optional `x402` Base USDC deposit verification, private inbox + webhook delivery).
+  - [x] Added `prepare_intro_request` tool + `/hire` skill, inline `DealBriefCard.tsx`, and Studio `ManageDealDesk.tsx` (categories, anti-spam x402 deposit, off-chain webhook setup with Test Notification, and signed Private Inbox viewer).
+  - [x] Added 4 new automated tests (`dealDesk.test.ts` — 29/29 total passing), passed `npx tsc --noEmit`, and live-verified Deal Desk endpoints, Pro treasury, and all routes (`HTTP 200`).
 - [x] **Task 06 — BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** → [docs/tasks/06-pro-subscriptions-and-ai-metering.md](tasks/06-pro-subscriptions-and-ai-metering.md)
   - [x] Built `core/lib/billing/plans.ts` (`FREE_MONTHLY_CHAT_LIMIT = 30`, `FREE_COPILOT_LIMIT = 3`, `FREE_CUSTOM_SKILLS_LIMIT = 1`, `PRO_MONTHLY_USDC = "9.00"`, `PRO_ANNUAL_USDC = "79.00"`, `BASENAME_REGISTRATION_MARKUP_BPS = 0`) & `core/lib/billing/usage.ts` (pluggable KV/file/memory store + fail-closed Base USDC receipt verifier with replay guard).
   - [x] Built `GET /api/billing/status` & `POST /api/billing/activate`, and enforced Free tier monthly limits in `pages/api/ai/chat.ts` (`30/mo`, bypassing for verified x402 paid skills) and `pages/api/ai/studio-assist.ts` (`3/mo`).

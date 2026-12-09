@@ -33,7 +33,7 @@ export const PRO_BASE_USDC_ADDRESS = X402_BASE_USDC_ADDRESS;
  * Override cleanly via NEXT_PUBLIC_BASETREE_TREASURY_ADDRESS in .env.
  */
 export const DEFAULT_BASETREE_TREASURY =
-  "0x046fC1185e45224325f3191140fd236462574C07" as const;
+  "0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5" as const;
 
 export function getBaseTreeTreasuryAddress(): Address {
   const configured = process.env.NEXT_PUBLIC_BASETREE_TREASURY_ADDRESS?.trim();

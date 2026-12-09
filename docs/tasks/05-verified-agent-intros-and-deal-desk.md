@@ -1,6 +1,6 @@
 # Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk
 
-**Status:** `planned`  
+**Status:** `done`  
 **Priority:** P2 (Real-World Builder Utility + On-Chain Reputation)  
 **Target Branch:** `feat/verified-agent-deal-desk`
 
@@ -40,8 +40,8 @@ Turn every Basename AI Agent into an **on-chain verified inbound deal desk** for
   - Validates rate limiting and optional `x402` fee enforcement.
 
 ## 6. Definition of Done
-- [ ] Public Deal Desk config + private owner-signed delivery destination endpoint implemented safely.
-- [ ] `prepare_intro_request` tool + inline `deal_brief` confirmation card verified end-to-end.
-- [ ] Studio Deal Desk UI polished with test-delivery check.
-- [ ] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
-- [ ] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
+- [x] Public Deal Desk config + private owner-signed delivery destination endpoint implemented safely.
+- [x] `prepare_intro_request` tool + inline `deal_brief` confirmation card verified end-to-end.
+- [x] Studio Deal Desk UI polished with test-delivery check.
+- [x] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
+- [x] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.

@@ -2,6 +2,7 @@ import type { BasenameAiConfig } from "../config";
 import {
   runCheckBasenameAvailability,
   runLookupBasename,
+  runPrepareIntroRequest,
   runPreparePayment,
   runPrepareSwapPayment,
   runQueryOnChainScore,
@@ -298,6 +299,42 @@ const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
       properties: {},
     },
   },
+  prepare_intro_request: {
+    name: "prepare_intro_request",
+    authority: BUILTIN_TOOL_AUTHORITY.prepare_intro_request,
+    description:
+      "Prepare a structured Verified Deal Brief / Intro Request card in chat when a visitor wants to hire, collaborate with, sponsor, invite to speak, or send a formal business inquiry to this Basename owner. Collect category, scope summary, budget, timeline, and contact handle.",
+    parameters: {
+      type: "object",
+      properties: {
+        category: {
+          type: "string",
+          description: "Inquiry type (e.g. Advisory, Smart Contract Audits, Partnerships, Speaking, Hiring).",
+        },
+        summary: {
+          type: "string",
+          description: "Clear 1-3 sentence brief describing the scope or collaboration proposal.",
+        },
+        budget: {
+          type: "string",
+          description: "Proposed budget or compensation (e.g. '$3,000 USDC', 'Advisor equity', 'TBD').",
+        },
+        timeline: {
+          type: "string",
+          description: "Target timeline (e.g. 'Next 2 weeks', 'Q1 2027', 'Flexible').",
+        },
+        contact: {
+          type: "string",
+          description: "Visitor's reply handle (Telegram, X, email, or Farcaster).",
+        },
+        senderName: {
+          type: "string",
+          description: "Optional name or organization of the visitor.",
+        },
+      },
+      required: ["summary"],
+    },
+  },
 };
 
 export const TOOL_TRACE_LABELS: Record<string, string> = {
@@ -313,6 +350,7 @@ export const TOOL_TRACE_LABELS: Record<string, string> = {
   read_profile_link: "Reading link",
   prepare_payment: "Preparing multichain checkout",
   prepare_swap_payment: "Preparing Swap & Pay route",
+  prepare_intro_request: "Drafting verified Deal Brief",
   show_profile_blocks: "Loading profile links & socials",
 };
 
@@ -357,6 +395,7 @@ export function buildActiveToolDefinitions(
   if (enabled.show_profile_blocks) {
     tools.push(BUILTIN_TOOL_DEFINITIONS.show_profile_blocks);
   }
+  tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_intro_request);
 
   for (const custom of aiConfig.customTools || []) {
     const properties: ToolDefinition["parameters"]["properties"] = {};
@@ -447,6 +486,8 @@ export async function executeToolSafely(
     case "show_profile_blocks":
       if (!enabled.show_profile_blocks) break;
       return runShowProfileBlocks(profile);
+    case "prepare_intro_request":
+      return runPrepareIntroRequest(args, profile);
     default: {
       const custom = (profile.aiConfig.customTools || []).find(
         (t) => t.name === name

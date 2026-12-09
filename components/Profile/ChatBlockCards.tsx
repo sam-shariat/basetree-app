@@ -29,6 +29,7 @@ import RegisterBasenameCard from "components/claiming/RegisterBasenameCard";
 import PaymentModalContent from "./PaymentModalContent";
 import SwapToPayPanel from "./SwapToPayPanel";
 import X402UnlockCard, { type X402UnlockCardData } from "./X402UnlockCard";
+import DealBriefCard from "./DealBriefCard";
 
 interface Props {
   card: ToolCardPayload;
@@ -199,6 +200,10 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
 
   if (card.kind === "x402_unlock") {
     return <X402UnlockCard card={card} onUnlocked={onX402Unlock} />;
+  }
+
+  if (card.kind === "deal_brief") {
+    return <DealBriefCard card={card} />;
   }
 
   if (card.kind === "basename_availability") {

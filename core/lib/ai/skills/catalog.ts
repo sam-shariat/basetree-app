@@ -119,6 +119,18 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkillItem[] = [
     placeholder: "e.g. 25 USDC on Base or 0.01 ETH",
     requiredTool: "prepare_payment",
   },
+  {
+    id: "deal-desk-intro",
+    command: "/hire",
+    label: "Send Deal Brief / Intro",
+    category: "action",
+    summary: "Submit a verified collaboration, audit, advisory, or hiring brief directly to this owner's Deal Desk.",
+    instructions:
+      "Ask for any missing scope/budget/contact details if none were provided, then call prepare_intro_request so the interactive Verified Deal Brief card appears in chat.",
+    promptTemplate: "I'd like to collaborate / hire you for: ",
+    needsInput: true,
+    placeholder: "e.g. Smart contract audit, $3k USDC, Telegram @handle",
+  },
 ];
 
 /**
