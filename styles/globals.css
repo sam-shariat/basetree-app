@@ -1,4 +1,16 @@
 :root {
+  --bt-bg: #080B10;
+  --bt-surface: #10151E;
+  --bt-surface-2: #171F2C;
+  --bt-border: rgba(226, 232, 240, 0.09);
+  --bt-border-strong: rgba(226, 232, 240, 0.16);
+  --bt-ink: #F4F6FA;
+  --bt-ink-muted: #8E9BB0;
+  --bt-accent: #0052FF;
+  --bt-accent-hover: #256EFF;
+  --bt-ok: #16A34A;
+  --bt-err: #EF4444;
+
   --darkGradient: radial-gradient(
     at 30% 45%, 
     #0b0b0b 10%,  /* Very dark gray, close to black */

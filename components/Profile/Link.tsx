@@ -107,17 +107,29 @@ export default function Link({
   // };
 
   useEffect(() => {
+    let cancelled = false;
     async function getContent() {
-      const result = await axios.get(IPFS_URLS[0] + content?.slice(7));
-      if (result.status === 200) {
-        setLoadedContent(result.data);
-        console.log(result.data);
+      const cidPath = content?.slice(7);
+      if (!cidPath) return;
+      for (const gateway of IPFS_URLS) {
+        try {
+          const result = await axios.get(gateway + cidPath);
+          if (!cancelled && result.status === 200) {
+            setLoadedContent(result.data);
+            return;
+          }
+        } catch {
+          // Try next IPFS gateway
+        }
       }
     }
 
     if (content?.includes("ipfs://")) {
       getContent();
     }
+    return () => {
+      cancelled = true;
+    };
   }, [content]);
 
   return (

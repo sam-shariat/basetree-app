@@ -63,7 +63,8 @@ interface Props {
 }
 
 export default function ProfileOnChainScore({ profileAddress, styles }: Props) {
-  const type = styles?.type ?? useAtomValue(onchainScoreTypeAtom);
+  const atomType = useAtomValue(onchainScoreTypeAtom);
+  const type = styles?.type ?? atomType;
 
   // The ref/effect here are a kinda jank approach to reaching into the heatmap library's rendered dom and modifying individual rect attributes.
   const containerRef = useRef<HTMLDivElement>(null);
@@ -290,25 +291,20 @@ export default function ProfileOnChainScore({ profileAddress, styles }: Props) {
         let allBaseDeployments: string[] = [];
         let allSepoliaDeployments: string[] = [];
 
-        const [
-          ethereumTransactions,
-          baseTransactions,
-          baseInternalTransactions,
-          sepoliaTransactions,
-        ] = await Promise.all([
-          fetchTransactions(
-            `https://api.etherscan.io/api?address=${addrs}&apikey=${process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY}&module=account&action=txlist`
-          ).catch(() => []),
-          fetchTransactions(
-            `https://api.basescan.org/api?address=${addrs}&apikey=${process.env.NEXT_PUBLIC_BASESCAN_API_KEY}&module=account&action=txlist`
-          ).catch(() => []),
-          fetchTransactions(
-            `https://api.basescan.org/api?address=${addrs}&apikey=${process.env.NEXT_PUBLIC_BASESCAN_API_KEY}&module=account&action=txlistinternal`
-          ).catch(() => []),
-          fetchTransactions(
-            `https://api-sepolia.basescan.org/api?address=${addrs}&apikey=${process.env.NEXT_PUBLIC_BASESCAN_API_KEY}&module=account&action=txlistinternal`
-          ).catch(() => []),
-        ]);
+        const scoreRes = await fetch(`/api/onchain-score?address=${addrs}`);
+        const scoreData = scoreRes.ok
+          ? ((await scoreRes.json()) as {
+              ethereumTransactions?: Transaction[];
+              baseTransactions?: Transaction[];
+              baseInternalTransactions?: Transaction[];
+              sepoliaTransactions?: Transaction[];
+            })
+          : {};
+
+        const ethereumTransactions = scoreData.ethereumTransactions ?? [];
+        const baseTransactions = scoreData.baseTransactions ?? [];
+        const baseInternalTransactions = scoreData.baseInternalTransactions ?? [];
+        const sepoliaTransactions = scoreData.sepoliaTransactions ?? [];
 
         const filteredEthereumTransactions = filterTransactions(
           ethereumTransactions,
@@ -459,7 +455,12 @@ export default function ProfileOnChainScore({ profileAddress, styles }: Props) {
   const finalScore = useMemo(
     () => calculateScore(tasksCompleted, totalTransactionsList),
     [calculateScore, tasksCompleted, totalTransactionsList]
-  );  
+  );
+
+  // Hide completely when address is missing, while loading without data, or when score is 0
+  if (!profileAddress || isLoading || !isDataFetched || finalScore <= 0) {
+    return null;
+  }
 
   return (
     <Box

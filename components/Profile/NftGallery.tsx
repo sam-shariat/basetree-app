@@ -57,7 +57,6 @@ import {
 import { Avatar } from "components/Profile";
 import { RiCloseLine, RiExternalLinkLine, RiRestartLine } from "react-icons/ri";
 import axios from "axios";
-import { ThirdwebNftMedia } from "@thirdweb-dev/react";
 import { Styles } from "types";
 import ReactPlayer from "react-player";
 import NftSlider from "./NftSlider";
@@ -111,56 +110,38 @@ export default function NftGallery({
   }
 
   const getApiUrl = (chain: string, _address: string) => {
-    if (isPortfolio) {
-      return `https://api.opensea.io/api/v2/chain/${chain}/account/${_address}/nfts`;
-    } else {
-      return `https://api.opensea.io/api/v2/chain/${chain}/contract/${_address}/nfts`;
-    }
+    const mode = isPortfolio ? "owner" : "collection";
+    return `/api/nfts?chain=${encodeURIComponent(chain)}&mode=${mode}&address=${encodeURIComponent(_address)}`;
   };
 
   const loadNFTs = async () => {
     setNftJsons([]);
     try {
-      // Take a salted code
-      // console.log('loading all nfts', account?.address);
-
-      const options = {
-        method: "GET",
-        headers: {
-          accept: "application/json",
-          "x-api-key": String(process.env.NEXT_PUBLIC_OPENSEA_API),
-        },
-      };
-
-      await fetch(getApiUrl(network, address), options)
-        .then((response) => response.json())
-        .then((response) => {
-          // console.log(response);
-          (response?.nfts).map((nft: any) => {
-            const _nftJson = {
-              name: nft.name,
-              tokenId: nft.identifier,
-              description: nft.description,
-              address: nft.contract,
-              network: network,
-              metadata: nft.metadata_url,
-              preview: {
-                source: nft.display_image_url,
-                mimetype: getMimeType(nft.image_url),
-              },
-              files: [
-                {
-                  source: nft.image_url,
-                  mimetype: getMimeType(nft.image_url),
-                },
-              ],
-            };
-            nft.name !== null &&
-              setNftJsons((nfts) => [...(nfts ? nfts : []), _nftJson]);
-          });
-        })
-        .catch((err) => console.error(err));
-
+      const response = await fetch(getApiUrl(network, address)).then((r) =>
+        r.json()
+      );
+      const list = Array.isArray(response?.nfts) ? response.nfts : [];
+      const mapped = list
+        .filter((nft: any) => nft?.name !== null)
+        .map((nft: any) => ({
+          name: nft.name,
+          tokenId: nft.identifier,
+          description: nft.description,
+          address: nft.contract,
+          network,
+          metadata: nft.metadata_url,
+          preview: {
+            source: nft.display_image_url,
+            mimetype: nft.content_type || getMimeType(nft.image_url),
+          },
+          files: [
+            {
+              source: nft.image_url,
+              mimetype: nft.content_type || getMimeType(nft.image_url),
+            },
+          ],
+        }));
+      setNftJsons(mapped);
       setLoaded(true);
       setIsLoading(false);
     } catch (e) {

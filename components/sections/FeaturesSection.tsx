@@ -1,442 +1,404 @@
-"use client";
 import {
-  useMediaQuery,
+  Box,
   Button,
   Container,
-  Heading,
-  Text,
-  Stack,
-  Box,
-  Center,
-  Link as ChakraLink,
   Flex,
+  Heading,
+  HStack,
+  SimpleGrid,
+  Stack,
+  Text,
 } from "@chakra-ui/react";
-import { useTranslate } from "core/lib/hooks/use-translate";
-import { Avatar, Link, Links, Socials } from "components/Profile";
 import NextLink from "next/link";
-import { openModalAtom } from "core/atoms";
-import { useAtom, useSetAtom } from "jotai";
-import {
-  BG_COLORS_SAMPLE,
-  DOCS_URL,
-  SOCIALS,
-  TWITTER_FOLLOW_URL,
-} from "core/utils/constants";
-import { LinkIcon, Logo, LogoIcon } from "components/logos";
-import AnimateOnScroll from "components/animate/AnimateOnScroll";
-import { LinksSlider } from "components/ui/LinksSlider";
-import PSNProfile from "components/Profile/PSNProfile";
-import { PreviewSlider } from "components/ui/PreviewSlider";
-import Lottie from "react-lottie";
-import * as animationData from "assets/animations/page-design.json";
-import IconCloud from "../ui/icon-cloud";
-import HyperText from "../ui/hyper-text";
-import { MatrixText } from "../ui/MatrixText";
-import CanvasLightEffect from "../ui/CanvasLightEffect";
-import { BlocksSlider } from "../ui/BlocksSlider";
-import Footer from "../Layout/Footer";
-import AccordionWrapper from "../manage/AccordionWrapper";
+import { LinkIcon } from "components/logos";
+import { ChainLogo, TokenLogo } from "components/TokenLogo";
 import { FAQ } from "../ui/FAQ";
 
-export default function FeaturesSection() {
-  const { t } = useTranslate();
-  const [notMobile] = useMediaQuery("(min-width: 769px)");
-  const [small] = useMediaQuery("(min-width: 580px)");
-  const [_open, _setOpen] = useAtom(openModalAtom);
-
-  return (
-    <Box id="features" w={"100%"}>
-      <Container
-        w={"100%"}
-        display="grid"
-        placeContent="center"
-        placeItems="center"
-        minH="100vh"
-      >
-        <Center
-          w={"100%"}
-          alignItems={"center"}
-          justifyContent={"center"}
-          flexDir={"column"}
+const CAPABILITIES = [
+  {
+    eyebrow: "xyz.basetree.links",
+    title: "Modular link & media blocks",
+    description:
+      "Add website links, rich text notes, videos, NFT galleries, and embeds. Small link lists stay directly on-chain; larger blocks overflow automatically to IPFS.",
+    preview: (
+      <Stack spacing={2} mt={2}>
+        {[
+          { label: "Official Docs", meta: "simple link" },
+          { label: "Watch Demo Video", meta: "youtube" },
+          { label: "NFT Showcase", meta: "gallery" },
+        ].map((item) => (
+          <Flex
+            key={item.label}
+            align="center"
+            justify="space-between"
+            px={3}
+            py={2.5}
+            rounded="8px"
+            bg="var(--bt-bg)"
+            border="1px solid var(--bt-border)"
+          >
+            <Text fontSize="13px" fontWeight="600" color="var(--bt-ink)">
+              {item.label}
+            </Text>
+            <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)">
+              {item.meta}
+            </Text>
+          </Flex>
+        ))}
+      </Stack>
+    ),
+  },
+  {
+    eyebrow: "xyz.basetree.wallets · ALL TOKENS",
+    title: "Multichain payments in any token",
+    description:
+      "Accept direct payments and tips in USDC, USDT, ETH, or any ERC-20 token across Base, Ethereum, Arbitrum, Optimism, and Polygon — plus Solana SPL and Bitcoin via wallet or QR.",
+    preview: (
+      <Stack spacing={2} mt={2}>
+        <Flex
+          align="center"
+          justify="space-between"
+          px={3}
+          py={2.5}
+          rounded="8px"
+          bg="rgba(0, 82, 255, 0.12)"
+          border="1px solid rgba(0, 82, 255, 0.35)"
         >
-          <Stack w={"100%"} gap={0} id="components">
-            <Flex
-              flexDir={["column","column","column","row"]}
-              justify={"center"}
-              align={"center"}
-              minH={"100vh"}
-              bg={"var(--base6)"}
-              w={"100vw"}
-            >
-              <Center rounded={"2xl"} p={[0, 4, 12]} flexDir={"column"} gap={6} maxW={'lg'}>
-                <AnimateOnScroll
-                  delay={0.3}
-                  styles={{ width: "100%", overflow: "visible" }}
-                >
-                  <Center gap={4}>
-                    <LinkIcon type="RiAddFill" size={'60px'} />
-                    <Text
-                      fontWeight={"bold"}
-                      textAlign={"center"}
-                      fontSize={["3xl", "4xl", "5xl", "6xl"]}
-                    >
-                      Add
-                    </Text>
-                  </Center>
-                </AnimateOnScroll>
-                <AnimateOnScroll delay={0.5}>
-                  <Text
-                    textAlign={"center"}
-                    fontWeight="bold"
-                    fontSize={["3xl", "4xl", "5xl", "6xl"]}
-                    maxW={"container.md"}
-                  >
-                    Blocks
-                  </Text>
-                </AnimateOnScroll>
-              </Center>
-              <Center rounded={"2xl"} p={[0, 8, 12]} py={8}>
-                <Flex w={["100%"]} position={"relative"}>
-                  {" "}
-                  <AnimateOnScroll
-                    delay={0.7}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <BlocksSlider />
-                  </AnimateOnScroll>
-                </Flex>
-              </Center>
-            </Flex>
-            <CanvasLightEffect bgColor={["#333333", "#000000"]}>
-            <Flex
-              id="templates"
-              flexDir={"column"}
-              justify={"center"}
-              bg={"blackAlpha.400"}
-              gap={8}
-              align={"center"}
-              minH={"100vh"}
-              w={"100%"}
-              py={36}
-            >
-              <AnimateOnScroll delay={0.1}>
-                <Heading
-                  as={"h3"}
-                  fontWeight="bold"
-                  fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  textAlign={["center", "center", "center"]}
-                >
-                  BUILD YOUR SPACE
-                </Heading>
-              </AnimateOnScroll>
-              <AnimateOnScroll delay={0.3}>
-                <Text textAlign={"center"} fontSize={["2xl", "2xl", "4xl"]}>
-                  Bring your own vibe
-                </Text>
-              </AnimateOnScroll>
-              <Center rounded={"2xl"} p={[0, 4]}>
-                <Flex w={["90vw", "sm", "md", "lg"]} position={"relative"}>
-                  <AnimateOnScroll
-                    delay={0.5}
-                    y={-50}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <PreviewSlider />
-                  </AnimateOnScroll>
-                </Flex>
-              </Center>
-              <AnimateOnScroll delay={0.8}>
-                <Text
-                  textAlign={"center"}
-                  fontSize={["xl", "xl", "2xl"]}
-                  maxW={"container.md"}
-                  px={6}
-                >
-                  Whether showcasing NFTs or integrating crypto payments
-                  Basetree gives you full control
-                </Text>
-              </AnimateOnScroll>
-              <AnimateOnScroll delay={1}>
-                <Center flexDirection={["column", "column", "row"]} gap={6}>
-                  <Button
-                    size={"lg"}
-                    colorScheme="light"
-                    w={["100%", "xs"]}
-                    as={NextLink}
-                    passHref
-                    href={DOCS_URL}
-                  >
-                    {t("Templates (soon)")}
-                  </Button>
-                  <Button
-                    as={NextLink}
-                    passHref
-                    href="#faq"
-                    size={"lg"}
-                    w={["100%", "xs"]}
-                  >
-                    Learn More
-                  </Button>
-                </Center>
-              </AnimateOnScroll>
-            </Flex>
-            </CanvasLightEffect>
-            <Flex
-              id="faq"
-              flexDir={"column"}
-              justify={"center"}
-              bg={"var(--base6)"}
-              gap={8}
-              align={"center"}
-              minH={"100vh"}
-              w={"100%"}
-              px={6}
-              py={36}
-            >
-              <AnimateOnScroll delay={0.1}>
-                <Heading
-                  as={"h3"}
-                  fontWeight="bold"
-                  fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  textAlign={["center", "center", "center"]}
-                >
-                  FAQ
-                </Heading>
-              </AnimateOnScroll>
-              <AnimateOnScroll delay={0.3} styles={{overflow : 'visible'}}>
-                <FAQ />
-              </AnimateOnScroll>
-              <AnimateOnScroll delay={0.3}>
-                <Center gap={[4,6,8]} fontSize={'2xl'} fontWeight={'bold'}>
-                <Center gap={3}><LinkIcon type="basenames" size={'46px'} /> {notMobile ? 'BASENAMES' : ''} </Center>
-                <Center gap={2}><LinkIcon type="talent" size={'40px'} />{notMobile ? 'TALENT PROTOCOL' : ''} </Center>
-                <Center gap={2}><LinkIcon type="base" size={'60px'} /> {notMobile ? 'BASE' : ''} </Center>
-                </Center>
-              </AnimateOnScroll>
-            </Flex>
-            {/* <Flex
-              flexDir={["column", "column", "column", "row"]}
-              justify={"center"}
-              align={"center"}
-              bg={"whiteAlpha.100"}
-              h={"100vh"}
-              w={"100vw"}
-              py={12}
-            >
-              <Center rounded={"2xl"} gap={10} p={12} flexDir={"column"}>
-                <AnimateOnScroll
-                  delay={0.2}
-                >
-                  <Text
-                    fontWeight="black"
-                    textAlign={"center"}
-                    fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  >
-                    {t("Social Media")}
-                  </Text>
-                </AnimateOnScroll>
-                <AnimateOnScroll
-                  delay={0.3}
-                  styles={{ width: "100%", overflow: "visible" }}
-                >
-                  <Flex w={["100%", "100%", "lg"]} position={"relative"}>
-                    <div className="relative flex size-full max-w-lg items-center justify-center overflow-hidden rounded-lg border bg-background px-20 pb-20 pt-8 ">
-                      <IconCloud
-                        iconSlugs={SOCIALS.map((s) => s.key.toLowerCase())}
-                      />
-                    </div>
-                  </Flex>
-                </AnimateOnScroll>
-              </Center>
-            </Flex>
-           <Flex
-              flexDir={["column", "column", "column", "row"]}
-              justify={"center"}
-              align={"center"}
-              h={"100vh"}
-              w={"100vw"}
-            >
-              <Center rounded={"2xl"} p={12} flexDir={"column"}>
-                <AnimateOnScroll delay={0.3} x={-200} y={0}>
-                  <Text
-                    textAlign={"center"}
-                    fontWeight="black"
-                    fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  >
-                    {t("Simple")}
-                  </Text>
-                </AnimateOnScroll>
-                <AnimateOnScroll delay={0.5} x={-200} y={0}>
-                  <Text
-                    textAlign={"center"}
-                    fontWeight="bold"
-                    fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  >
-                    {t("Buttons")}
-                  </Text>
-                </AnimateOnScroll>
-              </Center>
-              <Center rounded={"2xl"} py={12}>
-                <Flex w={["100%", "100%", "lg"]} position={"relative"}>
-                  <AnimateOnScroll
-                    delay={0.7}
-                    x={notMobile ? 200 : 0}
-                    y={notMobile ? 0 : 50}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <LinksSlider />
-                  </AnimateOnScroll>
-                </Flex>
-              </Center>
-            </Flex> 
-            <Flex
-              flexDir={["column", "column", "column", "row"]}
-              justify={"center"}
-              align={"center"}
-              bg={"blackAlpha.400"}
-              w={"100vw"}
-              h={"100vh"}
-            >
-              <Center rounded={"2xl"} p={[4, 4, 12]}>
-                <Flex
-                  w={["90vw", "420px", "lg", "xl", "2xl"]}
-                  position={"relative"}
-                  overflow={'hidden'}
-                >
-                  <AnimateOnScroll
-                    delay={0.3}
-                    x={-200}
-                    y={0}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <Link
-                      type="nft slider"
-                      title=""
-                      url=""
-                      styles={{
-                        effect: "cards",
-                        mode: "slider",
-                        color: "#ffffff77",
-                        nav: true,
-                        navColor: "#ffffff",
-                        size: notMobile ? "md" : "sm",
-                        position: "fill",
-                        type: "collection",
-                        eth: "0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb",
-                        slides: 2,
-                        centered: true,
-                        auto: true,
-                        network: "ethereum",
-                      }}
-                      color={"dark"}
-                    />
-                  </AnimateOnScroll>
-                </Flex>
-              </Center>
-              <Center rounded={"2xl"} p={12} flexDir={"column"}>
-                <AnimateOnScroll
-                  delay={0.5}
-                  x={notMobile ? 200 : 0}
-                  y={notMobile ? 0 : 50}
-                >
-                  <Text
-                    fontWeight="black"
-                    textAlign={"center"}
-                    fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  >
-                    {t("NFT Image")}
-                  </Text>
-                </AnimateOnScroll>
-                <AnimateOnScroll
-                  delay={0.7}
-                  x={notMobile ? 200 : 0}
-                  y={notMobile ? 0 : 50}
-                >
-                  <Text
-                    fontWeight="bold"
-                    textAlign={"center"}
-                    fontSize={["4xl", "4xl", "5xl", "5xl", "6xl"]}
-                  >
-                    {t("Galleries")}
-                  </Text>
-                </AnimateOnScroll>
-              </Center>
-            </Flex>*/}
-            <CanvasLightEffect bgColor={["#0063cc", "#001325"]}>
-              <Flex
-                flexDir={["column", "column", "column", "row"]}
-                justify={"center"}
-                align={"center"}
-                h={"100vh"}
-                w={"100%"}
+          <HStack spacing={1.5}>
+            <TokenLogo sym="USDC" size={18} />
+            <TokenLogo sym="USDT" size={18} />
+            <TokenLogo sym="ETH" size={18} />
+            <TokenLogo sym="SOL" size={18} />
+            <TokenLogo sym="BTC" size={18} />
+            <Text fontSize="12.5px" fontWeight="600" color="var(--bt-ink)" pl={1}>
+              Any token
+            </Text>
+          </HStack>
+          <Text fontFamily="mono" fontSize="10.5px" color="#78A6FF">
+            7 chains
+          </Text>
+        </Flex>
+        <Flex
+          align="center"
+          justify="space-between"
+          px={3}
+          py={2}
+          rounded="8px"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+        >
+          <HStack spacing={1.5}>
+            <ChainLogo chain="base" size={15} />
+            <ChainLogo chain="ethereum" size={15} />
+            <ChainLogo chain="arbitrum" size={15} />
+            <ChainLogo chain="optimism" size={15} />
+            <ChainLogo chain="polygon" size={15} />
+            <ChainLogo chain="solana" size={15} />
+          </HStack>
+          <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)">
+            Wallet + QR
+          </Text>
+        </Flex>
+      </Stack>
+    ),
+  },
+  {
+    eyebrow: "xyz.basetree.styles",
+    title: "Portable themes, owned by you",
+    description:
+      "Customize backgrounds, button geometry, typography, and layout toggles. Every preference lives in your Basename resolver — never locked in a SaaS database.",
+    preview: (
+      <Stack spacing={2.5} mt={2}>
+        <HStack spacing={2}>
+          {["#080B10", "#0052FF", "#10B981", "#F4F6FA"].map((hex) => (
+            <Box
+              key={hex}
+              flex="1"
+              h="32px"
+              rounded="8px"
+              bg={hex}
+              border="1px solid var(--bt-border-strong)"
+            />
+          ))}
+        </HStack>
+        <Box
+          px={3}
+          py={2}
+          rounded="8px"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+          fontFamily="mono"
+          fontSize="11px"
+          color="var(--bt-ink-muted)"
+          noOfLines={2}
+        >
+          {`{"font":"Space Grotesk","round":"md","variant":"solid"}`}
+        </Box>
+      </Stack>
+    ),
+  },
+];
+
+const STEPS = [
+  {
+    step: "01",
+    title: "Connect with OnchainKit",
+    body: "Sign in with Coinbase Smart Wallet, MetaMask, Rabby, or any injected wallet. BaseTree detects the Basenames your wallet owns or manages.",
+  },
+  {
+    step: "02",
+    title: "Build with AI Copilot",
+    body: "Draft your bio, socials, receiving wallets, any-token payment blocks, AI agent skills, and theme presets with an instant side-by-side preview.",
+  },
+  {
+    step: "03",
+    title: "Save in one Base tx",
+    body: "BaseTree diffs your changes and batches only modified text records into a single PublicResolver multicall transaction.",
+  },
+];
+
+export default function FeaturesSection() {
+  return (
+    <Box id="features" w="100%" bg="var(--bt-bg)">
+      {/* Section 2: Capabilities */}
+      <Box
+        as="section"
+        py={[16, 20, 24]}
+        borderBottom="1px solid var(--bt-border)"
+      >
+        <Container maxW="1200px" px={[4, 6, 8]}>
+          <Stack spacing={10}>
+            <Stack spacing={3} maxW="640px">
+              <Text
+                fontFamily="mono"
+                fontSize="12px"
+                textTransform="uppercase"
+                letterSpacing="0.08em"
+                color="var(--bt-accent-hover)"
               >
-                <Center
-                  rounded={"2xl"}
-                  p={[4, 8, 12]}
-                  flexDir={"column"}
-                  gap={12}
+                On-Chain Architecture
+              </Text>
+              <Heading
+                as="h2"
+                fontFamily="heading"
+                fontSize={["28px", "34px", "40px"]}
+                fontWeight="700"
+                letterSpacing="-0.03em"
+                color="var(--bt-ink)"
+              >
+                Everything stored on your Basename resolver.
+              </Heading>
+              <Text fontSize="16px" color="var(--bt-ink-muted)" lineHeight="1.6">
+                No custodial account or monthly subscription. Your profile is
+                readable by any ENS-compatible app on Base.
+              </Text>
+            </Stack>
+
+            <SimpleGrid columns={[1, 1, 3]} spacing={6}>
+              {CAPABILITIES.map((card) => (
+                <Stack
+                  key={card.title}
+                  p={6}
+                  spacing={4}
+                  rounded="14px"
+                  bg="var(--bt-surface)"
+                  border="1px solid var(--bt-border)"
+                  justify="space-between"
+                  transition="transform 0.18s ease, border-color 0.18s ease"
+                  _hover={{
+                    transform: "translateY(-2px)",
+                    borderColor: "var(--bt-border-strong)",
+                  }}
                 >
-                  <AnimateOnScroll delay={0.3}>
-                    <Flex w={["100%"]} position={"relative"}>
-                      <Heading
-                        as={"h3"}
-                        fontWeight="bold"
-                        fontSize={["4xl", "4xl", "5xl", "5xl"]}
-                        textAlign={["center", "center", "center"]}
-                      >
-                        Get Your Basetree
-                      </Heading>
-                    </Flex>
-                  </AnimateOnScroll>
-                  <AnimateOnScroll delay={0.5}>
+                  <Stack spacing={2.5}>
                     <Text
-                      fontSize={["xl", "xl", "2xl"]}
-                      textAlign={"center"}
-                      maxW={["xs", "sm", "100%"]}
+                      fontFamily="mono"
+                      fontSize="11px"
+                      color="var(--bt-ink-muted)"
                     >
-                      Join the growing community and stay tuned for future
-                      developments.
+                      {card.eyebrow}
                     </Text>
-                  </AnimateOnScroll>
-                  <Center gap={6} flexDir={["column", "column", "column"]}>
-                    <AnimateOnScroll
-                      delay={0.7}
-                      styles={{
-                        width: notMobile ? "inherit" : "100%",
-                        overflow: "visible",
-                      }}
+                    <Heading
+                      as="h3"
+                      fontFamily="heading"
+                      fontSize="20px"
+                      fontWeight="600"
+                      color="var(--bt-ink)"
                     >
-                      <Button
-                        h={"54px"}
-                        size={"lg"}
-                        rounded={"full"}
-                        variant={"pop"}
-                        colorScheme="light"
-                        minW={"320px"}
-                        w={["100%", "xs"]}
-                        as={NextLink}
-                        href={"/app"}
-                        passHref
-                      >
-                        {t("Get Started")}
-                      </Button>
-                    </AnimateOnScroll>
-                    <AnimateOnScroll
-                      delay={0.9}
-                      styles={{
-                        width: notMobile ? "320px" : "100%",
-                        overflow: "visible",
-                      }}
+                      {card.title}
+                    </Heading>
+                    <Text
+                      fontSize="14.5px"
+                      color="var(--bt-ink-muted)"
+                      lineHeight="1.55"
                     >
-                      <Footer />
-                    </AnimateOnScroll>
-                  </Center>
-                </Center>
-              </Flex>
-            </CanvasLightEffect>
+                      {card.description}
+                    </Text>
+                  </Stack>
+                  {card.preview}
+                </Stack>
+              ))}
+            </SimpleGrid>
           </Stack>
-        </Center>
-      </Container>
+        </Container>
+      </Box>
+
+      {/* Section 3: How it works */}
+      <Box
+        as="section"
+        py={[16, 20, 24]}
+        bg="var(--bt-surface)"
+        borderBottom="1px solid var(--bt-border)"
+      >
+        <Container maxW="1200px" px={[4, 6, 8]}>
+          <Stack spacing={10}>
+            <Flex
+              direction={["column", "column", "row"]}
+              justify="space-between"
+              align={["flex-start", "flex-start", "flex-end"]}
+              gap={4}
+            >
+              <Stack spacing={2.5} maxW="560px">
+                <Text
+                  fontFamily="mono"
+                  fontSize="12px"
+                  textTransform="uppercase"
+                  letterSpacing="0.08em"
+                  color="var(--bt-accent-hover)"
+                >
+                  Workflow
+                </Text>
+                <Heading
+                  as="h2"
+                  fontFamily="heading"
+                  fontSize={["28px", "34px", "40px"]}
+                  fontWeight="700"
+                  letterSpacing="-0.03em"
+                  color="var(--bt-ink)"
+                >
+                  Three steps, one Base transaction.
+                </Heading>
+              </Stack>
+              <HStack spacing={4} color="var(--bt-ink-muted)" fontSize="13px" fontFamily="mono">
+                <HStack spacing={2}>
+                  <LinkIcon type="basenames" size="24px" />
+                  <Text>Basenames</Text>
+                </HStack>
+                <HStack spacing={2}>
+                  <LinkIcon type="base" size="22px" />
+                  <Text>Base Mainnet</Text>
+                </HStack>
+              </HStack>
+            </Flex>
+
+            <SimpleGrid columns={[1, 1, 3]} spacing={6}>
+              {STEPS.map((item) => (
+                <Stack
+                  key={item.step}
+                  p={6}
+                  spacing={3}
+                  rounded="14px"
+                  bg="var(--bt-bg)"
+                  border="1px solid var(--bt-border)"
+                >
+                  <Text
+                    fontFamily="mono"
+                    fontSize="13px"
+                    fontWeight="700"
+                    color="var(--bt-accent-hover)"
+                  >
+                    {item.step}
+                  </Text>
+                  <Heading
+                    as="h3"
+                    fontFamily="heading"
+                    fontSize="20px"
+                    fontWeight="600"
+                    color="var(--bt-ink)"
+                  >
+                    {item.title}
+                  </Heading>
+                  <Text
+                    fontSize="14.5px"
+                    color="var(--bt-ink-muted)"
+                    lineHeight="1.6"
+                  >
+                    {item.body}
+                  </Text>
+                </Stack>
+              ))}
+            </SimpleGrid>
+          </Stack>
+        </Container>
+      </Box>
+
+      {/* Section 4: FAQ + Clean Close */}
+      <Box as="section" id="faq" py={[16, 20, 24]} bg="var(--bt-bg)">
+        <Container maxW="1200px" px={[4, 6, 8]}>
+          <SimpleGrid columns={[1, 1, 12]} spacing={[10, 12]} alignItems="start">
+            <Stack spacing={4} gridColumn={["auto", "auto", "span 5"]}>
+              <Text
+                fontFamily="mono"
+                fontSize="12px"
+                textTransform="uppercase"
+                letterSpacing="0.08em"
+                color="var(--bt-accent-hover)"
+              >
+                FAQ
+              </Text>
+              <Heading
+                as="h2"
+                fontFamily="heading"
+                fontSize={["28px", "34px", "38px"]}
+                fontWeight="700"
+                letterSpacing="-0.03em"
+                color="var(--bt-ink)"
+              >
+                Common questions about BaseTree.
+              </Heading>
+              <Text fontSize="15px" color="var(--bt-ink-muted)" lineHeight="1.6">
+                Own a `.base.eth` domain? Connect your wallet and publish your
+                page in under two minutes.
+              </Text>
+              <Flex gap={3} pt={2} flexWrap="wrap">
+                <Button
+                  as={NextLink}
+                  href="/names"
+                  h="44px"
+                  px={5}
+                  rounded="10px"
+                  bg="var(--bt-accent)"
+                  color="#FFFFFF"
+                  fontWeight="600"
+                  fontSize="14px"
+                  _hover={{ bg: "var(--bt-accent-hover)" }}
+                >
+                  Open My Basenames
+                </Button>
+                <Button
+                  as={NextLink}
+                  href="/app"
+                  h="44px"
+                  px={5}
+                  rounded="10px"
+                  bg="var(--bt-surface)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border-strong)"
+                  fontWeight="600"
+                  fontSize="14px"
+                  _hover={{ bg: "var(--bt-surface-2)" }}
+                >
+                  Check Availability
+                </Button>
+              </Flex>
+            </Stack>
+
+            <Box gridColumn={["auto", "auto", "span 7"]}>
+              <FAQ />
+            </Box>
+          </SimpleGrid>
+        </Container>
+      </Box>
     </Box>
   );
 }

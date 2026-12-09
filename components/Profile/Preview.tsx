@@ -25,6 +25,7 @@ import {
   avatarShapeAtom,
   bgColorAtom,
   bioAtom,
+  buttonBgColorAtom,
   colorModeAtom,
   fontAtom,
   headerModeAtom,
@@ -35,6 +36,7 @@ import {
   nameAtom,
   passportAtom,
   showDomainAtom,
+  showAiChatAtom,
   showOnChainScoreAtom,
   showScoreAtom,
   showSkillsAtom,
@@ -44,8 +46,10 @@ import {
   subtitleAtom,
   titleAtom,
   useLineIconsAtom,
+  variantAtom,
   walletButtonsAtom,
 } from "core/atoms";
+import { getColorSchemeName, getIconInButtonColor } from "core/utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import Wallets from "./Wallets";
 import { DeviceFrameset } from "react-device-frameset";
@@ -54,13 +58,13 @@ import { RiExternalLinkLine, RiLinksLine } from "react-icons/ri";
 import { FaCircle } from "react-icons/fa";
 import { useRouter } from "next/router";
 import { EmbedSDK } from "@pushprotocol/uiembed";
-import { useActiveAccount, useActiveWallet } from "thirdweb/react";
 import ProfileInfo from "./ProfileInfo";
 import Skills from "./Skills";
 import BuilderScore from "./BuilderScore";
 import AnimateOnScroll from "../animate/AnimateOnScroll";
 import BioWithLinks from "./Bio";
 import ProfileOnChainScore from "./ProfileOnChainScore";
+import AiAssistant from "./AiAssistant";
 
 interface Attribute {
   trait_type: string;
@@ -80,21 +84,34 @@ const Preview = ({ json, w, h, isStatic }: Props) => {
   const [horizontalSocial, setHorizontalSocial] = useAtom(horizontalSocialAtom);
   //const [horizontalWallet, setHorizontalWallet] = useAtom(horizontalWalletsAtom);
   const [socialButtons, setSocialButtons] = useAtom(socialButtonsAtom);
-  const walletButtons = isStatic
-    ? json.styles.walletButtons
-    : useAtomValue(walletButtonsAtom);
-  const bgColor = isStatic ? json.styles.bgColor : useAtomValue(bgColorAtom);
+  const atomWalletButtons = useAtomValue(walletButtonsAtom);
+  const atomBgColor = useAtomValue(bgColorAtom);
+  const atomFont = useAtomValue(fontAtom);
+  const atomShowScore = useAtomValue(showScoreAtom);
+  const atomShowOnChainScore = useAtomValue(showOnChainScoreAtom);
+  const atomShowAiChat = useAtomValue(showAiChatAtom);
+  const atomPassport = useAtomValue(passportAtom);
+  const atomShowSkills = useAtomValue(showSkillsAtom);
+  const atomSkills = useAtomValue(skillsAtom);
+  const atomBio = useAtomValue(bioAtom);
+  const atomLightMode = useAtomValue(lightModeAtom);
+  const atomButtonBgColor = useAtomValue(buttonBgColorAtom);
+  const atomVariant = useAtomValue(variantAtom);
+
+  const walletButtons = isStatic ? json.styles.walletButtons : atomWalletButtons;
+  const bgColor = isStatic ? json.styles.bgColor : atomBgColor;
   const socials = useAtomValue(socialsArrayAtom);
-  const font = isStatic ? json.styles.font : useAtomValue(fontAtom);
-  const showScore = isStatic ? json.styles.showScore : useAtomValue(showScoreAtom);
-  const showOnChainScore = isStatic ? json.styles.showOnChainScore : useAtomValue(showOnChainScoreAtom);
-  const passport = isStatic ? json.passport : useAtomValue(passportAtom);
-  const showSkills = isStatic ? json.styles.showSkills : useAtomValue(showSkillsAtom);
-  const skills = isStatic ? json.skills : useAtomValue(skillsAtom);
-  const bio = isStatic ? json.bio : useAtomValue(bioAtom);
-  const lightMode = isStatic
-    ? json.styles.lightMode
-    : useAtomValue(lightModeAtom);
+  const font = isStatic ? json.styles.font : atomFont;
+  const showScore = isStatic ? json.styles.showScore : atomShowScore;
+  const showOnChainScore = isStatic ? json.styles.showOnChainScore : atomShowOnChainScore;
+  const showAiChat = isStatic ? (json.styles?.showAiChat !== false) : atomShowAiChat;
+  const passport = isStatic ? json.passport : atomPassport;
+  const showSkills = isStatic ? json.styles.showSkills : atomShowSkills;
+  const skills = isStatic ? json.skills : atomSkills;
+  const bio = isStatic ? json.bio : atomBio;
+  const lightMode = isStatic ? json.styles.lightMode : atomLightMode;
+  const buttonBgColor = isStatic ? json.styles.buttonBgColor : atomButtonBgColor;
+  const variant = isStatic ? json.styles.variant : atomVariant;
   const mobileView = useAtomValue(mobileViewAtom);
   //console.log(json);
 
@@ -210,30 +227,38 @@ const Preview = ({ json, w, h, isStatic }: Props) => {
                       />
                     )} */}
 
-                    {!isStatic && showOnChainScore && <AnimateOnScroll
-                        delay={1.6}
-                        styles={{ width: "100%", overflow: "visible" }}
-                      ><ProfileOnChainScore profileAddress={json.owner} /></AnimateOnScroll>}
                     <BioWithLinks bio={bio} />
 
-
-                    <Stack width={"100%"} gap={3}>
-                      {/* <ChatUIProvider>
-                        <ChatWidget
-                          chatId={"0x862cD05C263Ff60a4Ea53db12eaa7548499E07E7"} //chatId or recipient's address
+                    {showAiChat && (
+                      <Box width="100%" my={2}>
+                        <AiAssistant
+                          json={json}
+                          isStatic={isStatic}
+                          useStudioDraft={!isStatic}
                         />
-                        </ChatUIProvider> */}
+                      </Box>
+                    )}
 
+                    <Stack width="100%" gap={3}>
                       <Links
                         json={json}
                         color={
-                          !lightMode
+                          getIconInButtonColor(
+                            variant || "soft",
+                            getColorSchemeName(buttonBgColor || "blue"),
+                            lightMode
+                          ) ||
+                          (!lightMode
                             ? "var(--chakra-colors-gray-100)"
-                            : "var(--chakra-colors-gray-800)"
+                            : "var(--chakra-colors-gray-800)")
                         }
                         title={isStatic ? "preview links" : undefined}
                         key={`preview-links-${json.title}`}
                       />
+
+                      {!isStatic && showOnChainScore && (
+                        <ProfileOnChainScore profileAddress={json.owner} />
+                      )}
 
                       {socialButtons && (
                         <Socials

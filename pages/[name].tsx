@@ -65,7 +65,10 @@ import {
   passportAtom,
   showSkillsAtom,
   showScoreAtom,
+  showSocialProfilesAtom,
   scoreTypeAtom,
+  showAiChatAtom,
+  aiConfigAtom,
   showOnChainScoreAtom,
   onchainScoreTypeAtom,
 } from "core/atoms";
@@ -94,14 +97,13 @@ import {
   updateSocialsFromPassport,
 } from "core/utils/constants";
 import {
-  client,
   ConnectWalletButton,
   mainViemClient,
   viemClient,
 } from "components/walletConnect";
 
 import { CustomLink, TalentPassport } from "types";
-import { useActiveAccount } from "thirdweb/react";
+import { useAccount } from "wagmi";
 import AnimateScale from "components/animate/AnimateScale";
 import {
   Avatar,
@@ -115,12 +117,27 @@ import ProfileFooter from "components/Profile/ProfileFooter";
 import AnimateOnScroll from "components/animate/AnimateOnScroll";
 import ProfileInfo from "@/components/Profile/ProfileInfo";
 import { main_addresses, test_addresses } from "@/core/utils/contractAddresses";
+import {
+  getBasenameAddress,
+  getBasenameOwnership,
+  getBasenameText,
+} from "@/core/lib/ens";
 import axios from "axios";
-import { beautifyUrl, ipfsCheckedUrl } from "@/core/utils";
+import {
+  beautifyUrl,
+  getColorSchemeName,
+  getIconInButtonColor,
+  ipfsCheckedUrl,
+} from "@/core/utils";
+import NextLink from "next/link";
+import { LinkIcon } from "@/components/logos";
 import Skills from "@/components/Profile/Skills";
 import BuilderScore from "@/components/Profile/BuilderScore";
 import BioWithLinks from "@/components/Profile/Bio";
 import ProfileOnChainScore from "@/components/Profile/ProfileOnChainScore";
+import AiAssistant from "@/components/Profile/AiAssistant";
+import { normalizeAiConfig } from "@/core/lib/ai/config";
+import { parseReceivingWalletsRecord } from "@/core/lib/wallets";
 
 interface LinkPageProps {
   name: string;
@@ -151,14 +168,14 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
   let _address: string = "";
   // console.log('getting nft0');
   if (isMainnet) {
-    _address = String(
-      await mainViemClient.getEnsAddress({
-        name: name,
-        universalResolverAddress: addresses.PublicResolver as `0x${string}`,
-      })
-    );
+    const ownership = await getBasenameOwnership(name);
+    _address =
+      ownership.resolvedAddress ||
+      ownership.registryOwner ||
+      ownership.nftOwner ||
+      "";
 
-    if (_address === "") {
+    if (!_address) {
       const nftJson = {
         name: "",
         status: "error",
@@ -174,6 +191,9 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
           title,
           description,
           avatar,
+          ogTitle: "",
+          subtitle: "",
+          passport: null,
         },
       };
     }
@@ -185,11 +205,11 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
 
     textRecords = await Promise.all(
       subgraphRecords.texts.map(async (textKey: string) => {
-        const textValue = await mainViemClient.getEnsText({
-          name: name,
-          key: textKey,
-          universalResolverAddress: addresses.PublicResolver as `0x${string}`,
-        });
+        const textValue = await getBasenameText(
+          name,
+          textKey,
+          addresses.PublicResolver as `0x${string}`
+        );
         return { key: textKey, value: textValue };
       })
     );
@@ -252,8 +272,11 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     }
 
     if (text.key === "xyz.basetree.styles") {
-      //console.log(text.value)
-      _styles = { ...DEFAULT_STYLES, ...JSON.parse(text.value) };
+      try {
+        _styles = { ...DEFAULT_STYLES, ...JSON.parse(text.value) };
+      } catch {
+        _styles = { ...DEFAULT_STYLES };
+      }
     }
   });                   
 
@@ -268,17 +291,8 @@ export async function getServerSideProps(context: GetServerSidePropsContext) {
     styles: _styles,
   };
 
-  const talentHeaders = new Headers();
-  talentHeaders.append("X-API-KEY", process.env.NEXT_PUBLIC_TALENT_API || "");
-
-  const talent_passport_results = await fetch(
-    `${TALENT_PASSPORTS_API}/${nftJson.owner}`,
-    { headers : talentHeaders }
-  );
-
-  if(talent_passport_results.status === 200){
-    _passport = await talent_passport_results.json().then((pass)=> pass.passport);
-  }
+  // Talent Protocol v2 API was shut down; keep passport null to avoid SSR ENOTFOUND crashes
+  _passport = null;
 
   if (nftJson.title && nftJson.title.length > 2) {
     _title = nftJson.title;
@@ -367,7 +381,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
   const [lightMode, setLightMode] = useAtom(lightModeAtom);
   const [links, setLinks] = useAtom(linksArrayAtom);
   const socials = useAtomValue(socialsArrayAtom);
-  const wallets = useAtomValue(walletsArrayAtom);
+  const [wallets, setWallets] = useAtom(walletsArrayAtom);
   const [lineIcons, setLineIcons] = useAtom(useLineIconsAtom);
   const [bgColor, setBgColor] = useAtom(bgColorAtom);
   const [round, setRound] = useAtom(roundAtom);
@@ -385,7 +399,9 @@ const DomainPage: NextPage<LinkPageProps> = ({
   const [showSkills, setShowSkills] = useAtom(showSkillsAtom);
   const [showScore, setShowScore] = useAtom(showScoreAtom);
   const [showOnChainScore, setShowOnChainScore] = useAtom(showOnChainScoreAtom);
-  const [showSocialProfiles, setShowSocialProfiles] = useAtom(showScoreAtom);
+  const [showAiChat, setShowAiChat] = useAtom(showAiChatAtom);
+  const [, setAiConfig] = useAtom(aiConfigAtom);
+  const [showSocialProfiles, setShowSocialProfiles] = useAtom(showSocialProfilesAtom);
   const [scoreType, setScoreType] = useAtom(scoreTypeAtom);
   const [onChainScoreType, setOnChainScoreType] = useAtom(onchainScoreTypeAtom);
   const [headerMode, setHeaderMode] = useAtom(headerModeAtom);
@@ -408,7 +424,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
   const { colorMode } = useColorMode();
   const toast = useToast();
   const [nameDontExist, setNameDontExist] = useState(false);
-  const account = useActiveAccount();
+  const account = useAccount();
 
   useEffect(() => {
     async function initUI() {
@@ -435,6 +451,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
       setShowSkills(nftJson.styles.showSkills ?? true);
       setShowScore(nftJson.styles.showScore ?? true);
       setShowOnChainScore(nftJson.styles.showOnChainScore ?? true);
+      setShowAiChat(nftJson.styles.showAiChat ?? true);
       setScoreType(nftJson.styles.scoreType ?? "modal");
       setOnChainScoreType(nftJson.styles.onChainScoreType ?? "modal");
       setShowSocialProfiles(nftJson.styles.socialProfiles ?? true);
@@ -452,12 +469,11 @@ const DomainPage: NextPage<LinkPageProps> = ({
       let textRecords: any = [];
       let coinRecords: any = [];
 
-      const _subgraphRecords = await mainViemClient.getEnsText({
-        name: domainName,
-        key: "xyz.basetree.socials",
-        universalResolverAddress:
-          main_addresses.PublicResolver as `0x${string}`,
-      });
+      const _subgraphRecords = await getBasenameText(
+        domainName,
+        "xyz.basetree.socials",
+        main_addresses.PublicResolver as `0x${string}`
+      );
 
       if (_subgraphRecords) {
         subgraphRecords = {
@@ -473,12 +489,11 @@ const DomainPage: NextPage<LinkPageProps> = ({
 
       textRecords = await Promise.all(
         subgraphRecords.texts.map(async (textKey: string) => {
-          const textValue = await mainViemClient.getEnsText({
-            name: domainName,
-            key: textKey,
-            universalResolverAddress:
-              main_addresses.PublicResolver as `0x${string}`,
-          });
+          const textValue = await getBasenameText(
+            domainName,
+            textKey,
+            main_addresses.PublicResolver as `0x${string}`
+          );
           return { key: textKey, value: textValue };
         })
       );
@@ -493,106 +508,113 @@ const DomainPage: NextPage<LinkPageProps> = ({
       let _skills: string = "";
       let _notice: string = "";
       let _passport: TalentPassport | any = undefined;
+      let _aiConfig = normalizeAiConfig(null);
 
       coinRecords.map((coin: any) => {
         _wallets[coin.value.name] = coin.value.value;
       });
 
-      textRecords.map(async (text: any) => {
-        if (!text) return;
-        if (!text.value) return;
-        if (getSocialTitle(text.key) !== undefined) {
-          _socials[text.key] = text.value;
-        }
+      await Promise.all(
+        textRecords.map(async (text: any) => {
+          if (!text) return;
+          if (!text.value) return;
+          if (getSocialTitle(text.key) !== undefined) {
+            _socials[text.key] = text.value;
+          }
 
-        if (text.key === "xyz.basetree.links") {
-          if (text.value.includes("ipfs://")) {
-            const links_result = await axios.get(
-              IPFS_URLS[0] + text.value?.slice(7)
-            );
-            if (links_result.status === 200) {
-              let __links: CustomLink[] = links_result.data;
-              __links.map((lnk) => {
-                _links.push(lnk);
-              });
+          if (text.key === "xyz.basetree.links") {
+            if (text.value.includes("ipfs://")) {
+              const cidPath = text.value.slice(7);
+              for (const gateway of IPFS_URLS) {
+                try {
+                  const links_result = await axios.get(gateway + cidPath);
+                  if (links_result.status === 200 && Array.isArray(links_result.data)) {
+                    links_result.data.forEach((lnk: CustomLink) => {
+                      _links.push(lnk);
+                    });
+                    break;
+                  }
+                } catch {
+                  // Try next IPFS gateway
+                }
+              }
+            } else {
+              try {
+                const __links: CustomLink[] = JSON.parse(text.value);
+                if (Array.isArray(__links)) {
+                  __links.forEach((lnk) => {
+                    _links.push(lnk);
+                  });
+                }
+              } catch {
+                // Ignore malformed JSON links record
+              }
             }
           } else {
-            let __links: CustomLink[] = JSON.parse(text.value);
-            __links.map((lnk) => {
-              _links.push(lnk);
-            });
+            if (
+              text.key === "url" ||
+              text.key === "url2" ||
+              text.key === "url3"
+            ) {
+              _links.push({
+                type: "simple link",
+                url: text.value,
+                content: "",
+                title: beautifyUrl(text.value),
+                image: "",
+              });
+            }
           }
-        } else {
-          if (
-            text.key === "url" ||
-            text.key === "url2" ||
-            text.key === "url3"
-          ) {
-            _links.push({
-              type: "simple link",
-              url: text.value,
-              content: "",
-              title: beautifyUrl(text.value),
-              image: "",
-            });
+
+          if (text.key === "keywords") {
+            _skills = text.value;
           }
-        }
 
-        // if (text.key === "frames") {
-        //   text.value.split("|").map((frameUrl: string, ind: number) => {
-        //     _links.push({
-        //       type: "farcaster frame",
-        //       url: frameUrl,
-        //       content: "",
-        //       title: `Frame ${ind + 1}`,
-        //       image: "",
-        //     });
-        //   });
-        // }
-        // if(String(text.key).indexOf("url") === 0){
-        //   _links.push({title: 'Website', url: text.value, type: 'simple link', image:'',content:'',styles:{size:'md'}});
-        // }
+          if (text.key === "notice") {
+            _notice = text.value;
+          }
 
-        if (text.key === "keywords") {
-          _skills = text.value;
-        }
+          if (text.key === "xyz.basetree.wallets") {
+            const parsedWallets = parseReceivingWalletsRecord(text.value);
+            if (parsedWallets.evm) _wallets.evm = parsedWallets.evm;
+            if (parsedWallets.solana) _wallets.solana = parsedWallets.solana;
+            if (parsedWallets.bitcoin) _wallets.bitcoin = parsedWallets.bitcoin;
+          }
 
-        if (text.key === "notice") {
-          _notice = text.value;
-        }
-      });
-
-      const talent_passport_options = {
-        "X-API-KEY": process.env.NEXT_PUBLIC_TALENT_API,
-      };
-
-      const talent_passport_results = await axios.get(
-        `${TALENT_PASSPORTS_API}/${nftJson.owner}`,
-        { headers: talent_passport_options }
+          if (text.key === "xyz.basetree.ai") {
+            if (text.value.includes("ipfs://")) {
+              const cidPath = text.value.slice(7);
+              for (const gateway of IPFS_URLS) {
+                try {
+                  const aiRes = await axios.get(gateway + cidPath);
+                  if (aiRes.status === 200 && aiRes.data) {
+                    _aiConfig = normalizeAiConfig(aiRes.data);
+                    break;
+                  }
+                } catch {
+                  // try next gateway
+                }
+              }
+            } else {
+              try {
+                _aiConfig = normalizeAiConfig(JSON.parse(text.value));
+              } catch {
+                // ignore malformed json
+              }
+            }
+          }
+        })
       );
 
-      if (talent_passport_results.status === 200) {
-        _passport = talent_passport_results.data.passport;
-        const passport_credentials_results = await axios.get(
-          `${PASSPORT_CREDENTIALS_API}?passport_id=${_passport.passport_id}`,
-          { headers: talent_passport_options }
-        );
-        //console.log(passport_credentials_results);
-        if (passport_credentials_results.status === 200) {
-          _passport.credentials =
-            passport_credentials_results.data.passport_credentials;
-        } else {
-          _passport.credentials = [];
-        }
-      }
+      // Talent Protocol v2 API was shut down; skip dead endpoint call
+      _passport = null;
 
       let _owner: string | null = "";
 
-      _owner = await mainViemClient.getEnsAddress({
-        name: domainName,
-        universalResolverAddress:
-          main_addresses.PublicResolver as `0x${string}`,
-      });
+      _owner = await getBasenameAddress(
+        domainName,
+        main_addresses.PublicResolver as `0x${string}`
+      );
 
       if (_skills === "") {
         if (
@@ -611,6 +633,16 @@ const DomainPage: NextPage<LinkPageProps> = ({
         );
       }
 
+      setAiConfig(_aiConfig);
+      if (_aiConfig.enabled === false) {
+        setShowAiChat(false);
+      }
+      setWallets(
+        Object.entries(_wallets)
+          .filter(([, v]) => Boolean(v))
+          .map(([key, value]) => ({ key, value: String(value) }))
+      );
+
       setJson({
         name: domainName,
         owner: _owner,
@@ -624,6 +656,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
         wallets: _wallets,
         socials: _socials,
         styles: nftJson.styles,
+        aiConfig: _aiConfig,
       });
 
       setPassport(_passport);
@@ -732,37 +765,92 @@ const DomainPage: NextPage<LinkPageProps> = ({
         as="main"
         maxW="100%"
         display="flex"
-        flexDirection={"column"}
-        align={"center"}
+        flexDirection="column"
+        align="center"
         bg={bgColor}
-        bgSize={"cover"}
-        bgRepeat={"no-repeat"}
-        bgPosition={"center"}
-        transition={"all ease 1s"}
+        bgSize="cover"
+        bgRepeat="no-repeat"
+        bgPosition="center"
+        transition="all ease 0.4s"
         minH="100vh"
         px={[4, 4, 0]}
         pt={headerMode ? 0 : 8}
+        position="relative"
       >
+        {!isLoading && !nameDontExist && (
+          <Flex
+            w={["100%", "100%", "md", "lg", "xl", "2xl"]}
+            justify="flex-end"
+            gap={2}
+            mb={2}
+            pt={headerMode ? 4 : 0}
+          >
+            <Button
+              size="sm"
+              h="34px"
+              px={3}
+              rounded="full"
+              bg={lightMode ? "blackAlpha.100" : "whiteAlpha.200"}
+              color={lightMode ? "var(--dark1)" : "var(--white)"}
+              border="1px solid"
+              borderColor={lightMode ? "blackAlpha.200" : "whiteAlpha.200"}
+              fontSize="xs"
+              fontWeight="600"
+              leftIcon={<LinkIcon type="RiFileCopyLine" size={14} />}
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  navigator.clipboard?.writeText(window.location.href);
+                  toast({
+                    status: "success",
+                    title: "Profile link copied",
+                    duration: 2000,
+                  });
+                }
+              }}
+              _hover={{
+                bg: lightMode ? "blackAlpha.200" : "whiteAlpha.300",
+              }}
+            >
+              Copy Link
+            </Button>
+            {account?.address && (
+              <Button
+                as={NextLink}
+                href={`/name/${domainName}`}
+                size="sm"
+                h="34px"
+                px={3}
+                rounded="full"
+                bg="var(--bt-accent)"
+                color="#FFFFFF"
+                fontSize="xs"
+                fontWeight="600"
+                leftIcon={<LinkIcon type="RiSettings4Line" size={14} />}
+                _hover={{ bg: "var(--bt-accent-hover)" }}
+              >
+                Edit
+              </Button>
+            )}
+          </Flex>
+        )}
+
         {!isLoading && !nameDontExist && (
           <>
             <Flex
-              minH="100vh"
+              minH="86vh"
               width={["100%", "100%", "md", "lg", "xl", "2xl"]}
               display="flex"
-              flexDir={"column"}
+              flexDir="column"
               gap={4}
               placeContent="center"
               placeItems="center"
               fontFamily={font}
-              // rounded={'2xl'}
-              //p={12}
               color={!lightMode ? "var(--white)" : "var(--dark1)"}
-              //bgColor={notMobile ? lightMode ? "white" : "blackAlpha.900" : 'transparent'}
             >
               <Flex
                 direction="column"
-                justify={"center"}
-                align={"center"}
+                justify="center"
+                align="center"
                 gap={4}
                 width="100%"
               >
@@ -772,44 +860,38 @@ const DomainPage: NextPage<LinkPageProps> = ({
                 )}
                 {socialIcons && <Socials json={json} onlyIcons />}
 
-                {passport && showScore && (
-                  <AnimateOnScroll
-                    delay={1.2}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <BuilderScore passport={passport} />
-                  </AnimateOnScroll>
-                )}
+                <BioWithLinks bio={json.bio} />
 
-                {showOnChainScore && (
-                  <AnimateOnScroll
-                    delay={1.2}
-                    styles={{ width: "100%", overflow: "visible" }}
-                  >
-                    <ProfileOnChainScore profileAddress={json.owner} />
-                  </AnimateOnScroll>
+                {showAiChat && (
+                  <Box width="100%">
+                    <AiAssistant json={json} />
+                  </Box>
                 )}
 
                 {walletButtons && <Wallets json={json} />}
 
-                <BioWithLinks bio={json.bio} />
+                {passport && showScore && <BuilderScore passport={passport} />}
 
-                <Stack width={"100%"} gap={3}>
+                <Stack width="100%" gap={3}>
                   <Links
                     json={{ links: [] }}
                     color={
-                      !lightMode
+                      getIconInButtonColor(
+                        variant,
+                        getColorSchemeName(buttonBgColor),
+                        lightMode
+                      ) ||
+                      (!lightMode
                         ? "var(--chakra-colors-gray-100)"
-                        : "var(--chakra-colors-gray-800)"
+                        : "var(--chakra-colors-gray-800)")
                     }
                   />
 
-                  <AnimateOnScroll
-                    delay={3}
-                    styles={{ overflow: "visible", width: "100%" }}
-                  >
-                    {socialButtons && <Socials json={json} />}
-                  </AnimateOnScroll>
+                  {showOnChainScore && (
+                    <ProfileOnChainScore profileAddress={json.owner} />
+                  )}
+
+                  {socialButtons && <Socials json={json} />}
                 </Stack>
               </Flex>
             </Flex>
@@ -817,16 +899,25 @@ const DomainPage: NextPage<LinkPageProps> = ({
         )}
 
         {isLoading && (
-          <Center width={["100%", "100%", "md", "lg", "xl"]} p={4} h={"78vh"}>
-            <Spinner size={"lg"} />
+          <Center width={["100%", "100%", "md", "lg", "xl"]} p={4} h="78vh">
+            <Spinner size="lg" />
           </Center>
         )}
 
         {nameDontExist && (
-          <Center width={"100%"} height={"70vh"} flexDir={"column"} gap={4}>
-            Basetree/Basename {name} Does Not Exist, Yet!
-            <Button as={Link} href={SITE_URL + "app"}>
-              Claim {name} Now
+          <Center width="100%" height="70vh" flexDir="column" gap={4}>
+            <Text fontSize="lg" fontWeight="600">
+              {name} does not exist yet.
+            </Text>
+            <Button
+              as={NextLink}
+              href="/app"
+              bg="var(--bt-accent)"
+              color="#FFFFFF"
+              rounded="10px"
+              _hover={{ bg: "var(--bt-accent-hover)" }}
+            >
+              Claim {name}
             </Button>
           </Center>
         )}

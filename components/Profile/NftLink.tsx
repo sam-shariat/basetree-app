@@ -14,7 +14,6 @@ import { getColor, truncAddress } from "core/utils";
 import { LinkIcon } from "components/logos";
 import { ETHERSCAN_URLS, MARKETPLACE_URLS } from "core/utils/constants";
 import { RiExternalLinkLine } from "react-icons/ri";
-import { MediaRenderer, MediaRendererProps } from "thirdweb/react";
 import { Styles } from "types";
 import {
   buttonBgColorAtom,
@@ -23,7 +22,6 @@ import {
   variantAtom,
 } from "core/atoms";
 import { useAtomValue } from "jotai";
-import { client } from "components/walletConnect";
 interface Props {
   url: string;
   title: string;
