@@ -2,6 +2,13 @@
 
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: [
+    "@coinbase/onchainkit",
+    "@farcaster/frame-sdk",
+    "@farcaster/frame-core",
+    "@farcaster/frame-host",
+    "@farcaster/frame-node",
+  ],
   serverExternalPackages: ["impit"],
   webpack: (config, { isServer }) => {
     config.resolve.fallback = {
