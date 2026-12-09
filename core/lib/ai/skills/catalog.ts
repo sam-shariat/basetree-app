@@ -14,6 +14,9 @@ export interface ChatSkillItem {
   placeholder?: string;
   requiredTool?: keyof BasenameAiConfig["enabledTools"];
   isCustom?: boolean;
+  /** Optional x402 Base USDC monetization metadata */
+  x402Enabled?: boolean;
+  priceUsdc?: string;
 }
 
 export const BUILTIN_CHAT_SKILLS: readonly ChatSkillItem[] = [
@@ -188,6 +191,9 @@ export function buildSkillsForProfile(aiConfig?: BasenameAiConfig | null): ChatS
     needsInput: Boolean(s.needsInput),
     placeholder: s.placeholder,
     isCustom: true,
+    ...(s.x402Enabled && s.priceUsdc
+      ? { x402Enabled: true, priceUsdc: s.priceUsdc }
+      : {}),
   }));
 
   const builtinItems = BUILTIN_CHAT_SKILLS.filter((skill) => {

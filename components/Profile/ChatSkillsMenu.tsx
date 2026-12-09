@@ -216,19 +216,35 @@ export default function ChatSkillsMenu({
                     {item.label}
                   </Text>
                 </HStack>
-                {item.isCustom && (
-                  <Badge
-                    px={1.5}
-                    py={0}
-                    rounded="md"
-                    bg="rgba(0, 82, 255, 0.16)"
-                    color="#78A6FF"
-                    fontSize="9.5px"
-                    textTransform="none"
-                  >
-                    Custom
-                  </Badge>
-                )}
+                <HStack spacing={1.5} flexShrink={0}>
+                  {item.x402Enabled && item.priceUsdc && (
+                    <Badge
+                      px={1.5}
+                      py={0}
+                      rounded="md"
+                      bg="rgba(34, 197, 94, 0.14)"
+                      color="#4ADE80"
+                      fontFamily="mono"
+                      fontSize="9.5px"
+                      textTransform="none"
+                    >
+                      402 · ${item.priceUsdc} USDC
+                    </Badge>
+                  )}
+                  {item.isCustom && (
+                    <Badge
+                      px={1.5}
+                      py={0}
+                      rounded="md"
+                      bg="rgba(0, 82, 255, 0.16)"
+                      color="#78A6FF"
+                      fontSize="9.5px"
+                      textTransform="none"
+                    >
+                      Custom
+                    </Badge>
+                  )}
+                </HStack>
               </Flex>
               <Text
                 fontSize="11.5px"

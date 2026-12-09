@@ -234,6 +234,21 @@ export type ToolCardPayload =
       priceEth: string;
       priceUsd: number | null;
       ethUsdPrice: number | null;
+    }
+  | {
+      kind: "x402_unlock";
+      basename: string;
+      skillId: string;
+      skillCommand: string;
+      skillLabel: string;
+      skillSummary?: string;
+      amountUsdc: string;
+      amountAtomic: string;
+      payTo: string;
+      asset: string;
+      chainId: 8453;
+      promptText: string;
+      verificationError?: string;
     };
 
 export interface ResolvedProfileSnapshot {

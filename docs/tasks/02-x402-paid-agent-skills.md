@@ -1,6 +1,6 @@
 # Task 02 — `x402` Paid Agent Skills & Base USDC Micropayment Gating + Skill Pricing Polish
 
-**Status:** `planned`  
+**Status:** `done`  
 **Priority:** P0 (Base Grant Flagship Standard — `x402` + Base Tx Volume)  
 **Target Branch:** `feat/x402-paid-skills`
 
@@ -42,8 +42,8 @@ Make BaseTree the fastest no-code way for any `.base.eth` owner to **monetize th
 - `core/lib/ai/__tests__/config-x402.test.ts` — validates `normalizeAiConfig` sanitizes negative/invalid prices and preserves valid USDC pricing cleanly.
 
 ## 6. Definition of Done
-- [ ] `core/lib/x402/index.ts` implemented with fail-closed Base USDC log verification & replay guard.
-- [ ] `POST /api/ai/chat` returns `HTTP 402` with valid `x402` challenge when paid skill is invoked unpaid, and unlocks when valid proof is supplied.
-- [ ] Studio Skills editor & `ChatSkillsMenu.tsx` polished with pricing badges and 1-click unlock card.
-- [ ] All automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
-- [ ] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
+- [x] `core/lib/x402/index.ts` implemented with fail-closed Base USDC log verification & replay guard.
+- [x] `POST /api/ai/chat` returns `HTTP 402` with valid `x402` challenge when paid skill is invoked unpaid, and unlocks when valid proof is supplied.
+- [x] Studio Skills editor & `ChatSkillsMenu.tsx` polished with pricing badges and 1-click unlock card.
+- [x] All automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
+- [x] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.

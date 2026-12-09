@@ -17,6 +17,15 @@ import {
 import type { ResolvedProfileSnapshot } from "@/core/lib/ai/tools/types";
 import { buildSkillsForProfile } from "@/core/lib/ai/skills/catalog";
 import { loadProfileSnapshot } from "@/core/lib/ai/profileSnapshot";
+import {
+  X402_BASE_CHAIN_ID,
+  X402_BASE_USDC_ADDRESS,
+  buildX402Challenge,
+  encodeX402ChallengeHeader,
+  extractX402PaymentTxHash,
+  usdcToAtomicUnits,
+  verifyBaseUsdcPaymentReceipt,
+} from "@/core/lib/x402";
 
 // Sliding-window per-IP rate limiter (35 requests / 10 minutes)
 const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
@@ -217,10 +226,98 @@ export default async function handler(
   }
 
   const allSkills = buildSkillsForProfile(profile.aiConfig);
+  const lastUserText = sanitizedMessages[sanitizedMessages.length - 1].content;
+  const leadingCommand = lastUserText.startsWith("/")
+    ? lastUserText.split(/\s+/)[0].toLowerCase()
+    : null;
+
   const activeSkill =
-    typeof activeSkillId === "string"
+    (typeof activeSkillId === "string"
       ? allSkills.find((s) => s.id === activeSkillId)
-      : undefined;
+      : undefined) ||
+    (leadingCommand
+      ? allSkills.find((s) => s.command.toLowerCase() === leadingCommand)
+      : undefined);
+
+  // Fail-closed x402 Base USDC micropayment enforcement for monetized owner skills
+  let verifiedX402Payment: { txHash: string; amountUsdc: string } | null = null;
+  if (activeSkill?.x402Enabled && activeSkill.priceUsdc) {
+    const payoutRecipient =
+      profile.wallets?.evm ||
+      profile.resolvedAddress ||
+      profile.registryOwner ||
+      "";
+    if (!payoutRecipient) {
+      return res.status(422).json({
+        error: `${profile.domainName} enabled x402 pricing on ${activeSkill.command}, but has no Base EVM payout address configured.`,
+      });
+    }
+
+    const challenge = buildX402Challenge({
+      recipient: payoutRecipient,
+      amountUsdc: activeSkill.priceUsdc,
+      resource: `${SITE_URL.replace(/\/+$/, "")}/api/ai/chat?name=${encodeURIComponent(
+        profile.domainName
+      )}&skill=${encodeURIComponent(activeSkill.id)}`,
+      description: `Unlock ${activeSkill.command} (${activeSkill.label}) on ${profile.domainName}`,
+      skillId: activeSkill.id,
+      skillCommand: activeSkill.command,
+      skillLabel: activeSkill.label,
+      basename: profile.domainName,
+    });
+
+    const unlockCard = {
+      kind: "x402_unlock" as const,
+      basename: profile.domainName,
+      skillId: activeSkill.id,
+      skillCommand: activeSkill.command,
+      skillLabel: activeSkill.label,
+      skillSummary: activeSkill.summary,
+      amountUsdc: activeSkill.priceUsdc,
+      amountAtomic: usdcToAtomicUnits(activeSkill.priceUsdc).toString(),
+      payTo: payoutRecipient,
+      asset: X402_BASE_USDC_ADDRESS,
+      chainId: X402_BASE_CHAIN_ID,
+      promptText: lastUserText,
+    };
+
+    const paymentTxHash = extractX402PaymentTxHash(
+      req.headers as Record<string, string | string[] | undefined>,
+      req.body
+    );
+
+    if (!paymentTxHash) {
+      res.setHeader("X-PAYMENT-REQUIRED", encodeX402ChallengeHeader(challenge));
+      return res.status(402).json({
+        ...challenge,
+        card: unlockCard,
+      });
+    }
+
+    const verification = await verifyBaseUsdcPaymentReceipt({
+      txHash: paymentTxHash,
+      expectedRecipient: payoutRecipient,
+      minAmountUsdc: activeSkill.priceUsdc,
+    });
+
+    if (!verification.ok) {
+      res.setHeader("X-PAYMENT-REQUIRED", encodeX402ChallengeHeader(challenge));
+      return res.status(402).json({
+        ...challenge,
+        verificationCode: verification.code,
+        verificationError: verification.error,
+        card: {
+          ...unlockCard,
+          verificationError: verification.error,
+        },
+      });
+    }
+
+    verifiedX402Payment = {
+      txHash: verification.txHash,
+      amountUsdc: verification.amountUsdc,
+    };
+  }
 
   const extra =
     typeof clientContext === "string"
@@ -248,6 +345,24 @@ export default async function handler(
       (res as any).flush();
     }
   };
+
+  if (verifiedX402Payment && activeSkill) {
+    const traceId = `x402-${Date.now()}`;
+    writeEvent({
+      type: "tool_start",
+      id: traceId,
+      name: "x402_verify",
+      label: `Verifying ${activeSkill.priceUsdc} USDC x402 payment on Base`,
+    });
+    writeEvent({
+      type: "tool_result",
+      id: traceId,
+      name: "x402_verify",
+      ok: true,
+      summary: `x402 verified · ${verifiedX402Payment.amountUsdc} USDC on Base`,
+      durationMs: 0,
+    });
+  }
 
   try {
     const meta = await runAgentTurnWithFailover({

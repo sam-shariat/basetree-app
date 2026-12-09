@@ -33,8 +33,18 @@ import {
   RiPlayLine,
 } from "react-icons/ri";
 import { useAtom, useAtomValue } from "jotai";
-import { aiConfigAtom, nameAtom, showAiChatAtom } from "core/atoms";
+import { useAccount } from "wagmi";
+import {
+  aiConfigAtom,
+  ethAtom,
+  nameAtom,
+  showAiChatAtom,
+  walletsArrayAtom,
+} from "core/atoms";
 import { SITE_URL } from "core/utils/constants";
+import { truncAddress } from "core/utils";
+import { walletsObjectToReceivingMap } from "core/lib/wallets";
+import { normalizeX402PriceUsdc } from "core/lib/x402";
 import {
   EnabledToolsMap,
   OwnerSkillDef,
@@ -43,7 +53,10 @@ import {
   normalizeToolName,
 } from "core/lib/ai/config";
 import { OWNER_SKILL_TEMPLATES } from "core/lib/ai/skills/catalog";
+import { TokenLogo } from "components/TokenLogo";
 import SettingsButton from "./SettingButton";
+
+const X402_PRICE_PRESETS = ["0.10", "0.50", "1.00", "5.00"] as const;
 
 const TOOL_TOGGLES: Array<{
   key: keyof EnabledToolsMap;
@@ -97,6 +110,13 @@ export default function ManageAiAgent() {
   const [aiConfig, setAiConfig] = useAtom(aiConfigAtom);
   const [showAiChat, setShowAiChat] = useAtom(showAiChatAtom);
   const domainName = useAtomValue(nameAtom);
+  const ethWallet = useAtomValue(ethAtom);
+  const walletsArr = useAtomValue(walletsArrayAtom);
+  const { address: connectedAddress } = useAccount();
+  const payoutAddress = React.useMemo(() => {
+    const map = walletsObjectToReceivingMap(walletsArr);
+    return map.evm || ethWallet || connectedAddress || "";
+  }, [walletsArr, ethWallet, connectedAddress]);
   const { isOpen: isPreviewOpen, onOpen: onPreviewOpen, onClose: onPreviewClose } = useDisclosure();
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewBody, setPreviewBody] = useState("");
@@ -188,6 +208,8 @@ export default function ManageAiAgent() {
   const [skillInstructions, setSkillInstructions] = useState("");
   const [skillPrompt, setSkillPrompt] = useState("");
   const [skillNeedsInput, setSkillNeedsInput] = useState(false);
+  const [skillX402Enabled, setSkillX402Enabled] = useState(false);
+  const [skillPriceUsdc, setSkillPriceUsdc] = useState("0.50");
 
   // New custom webhook tool draft
   const [toolName, setToolName] = useState("");
@@ -269,6 +291,17 @@ export default function ManageAiAgent() {
       toast({ status: "warning", title: "Maximum 10 custom skills" });
       return;
     }
+    const normalizedPrice = skillX402Enabled
+      ? normalizeX402PriceUsdc(skillPriceUsdc)
+      : undefined;
+    if (skillX402Enabled && !normalizedPrice) {
+      toast({
+        status: "warning",
+        title: "Enter a valid USDC price ($0.01 – $1000)",
+      });
+      return;
+    }
+
     const item: OwnerSkillDef = {
       id: `skill-${Date.now()}`,
       command: normalizeCommand(skillCmd || skillLabel),
@@ -280,6 +313,9 @@ export default function ManageAiAgent() {
         200
       ),
       needsInput: skillNeedsInput,
+      ...(skillX402Enabled && normalizedPrice
+        ? { x402Enabled: true, priceUsdc: normalizedPrice }
+        : {}),
     };
     setAiConfig((prev) => ({
       ...prev,
@@ -291,7 +327,33 @@ export default function ManageAiAgent() {
     setSkillInstructions("");
     setSkillPrompt("");
     setSkillNeedsInput(false);
+    setSkillX402Enabled(false);
+    setSkillPriceUsdc("0.50");
     toast({ status: "success", title: `Added ${item.command}` });
+  };
+
+  const updateSkillPricing = (
+    id: string,
+    enabled: boolean,
+    rawPrice?: string
+  ) => {
+    setAiConfig((prev) => ({
+      ...prev,
+      customSkills: prev.customSkills.map((s) => {
+        if (s.id !== id) return s;
+        if (!enabled) {
+          const { x402Enabled: _e, priceUsdc: _p, ...rest } = s;
+          return rest;
+        }
+        const nextPrice =
+          normalizeX402PriceUsdc(rawPrice ?? s.priceUsdc ?? "0.50") || "0.50";
+        return {
+          ...s,
+          x402Enabled: true,
+          priceUsdc: nextPrice,
+        };
+      }),
+    }));
   };
 
   const removeCustomSkill = (id: string) => {
@@ -663,47 +725,162 @@ export default function ManageAiAgent() {
 
         {/* Active custom skills */}
         {aiConfig.customSkills.length > 0 && (
-          <Stack spacing={2} mb={4}>
-            {aiConfig.customSkills.map((skill) => (
-              <Flex
-                key={skill.id}
-                p={3}
-                rounded="10px"
-                bg="var(--bt-bg)"
-                border="1px solid var(--bt-border)"
-                justify="space-between"
-                align="flex-start"
-                gap={3}
-              >
-                <Stack spacing={0.5} minW={0}>
-                  <HStack spacing={2}>
-                    <Text
-                      fontFamily="mono"
-                      fontSize="12px"
-                      fontWeight="600"
-                      color="#60A5FA"
-                    >
-                      {skill.command}
-                    </Text>
-                    <Text fontSize="13px" fontWeight="600" color="var(--bt-ink)">
-                      {skill.label}
-                    </Text>
-                  </HStack>
-                  <Text fontSize="12px" color="var(--bt-ink-muted)" noOfLines={2}>
-                    {skill.summary}
-                  </Text>
+          <Stack spacing={2.5} mb={4}>
+            {aiConfig.customSkills.map((skill) => {
+              const isPaid = Boolean(skill.x402Enabled && skill.priceUsdc);
+              return (
+                <Stack
+                  key={skill.id}
+                  p={3}
+                  spacing={2.5}
+                  rounded="10px"
+                  bg="var(--bt-bg)"
+                  border="1px solid"
+                  borderColor={
+                    isPaid ? "rgba(34, 197, 94, 0.35)" : "var(--bt-border)"
+                  }
+                >
+                  <Flex justify="space-between" align="flex-start" gap={3}>
+                    <Stack spacing={0.5} minW={0}>
+                      <HStack spacing={2} flexWrap="wrap">
+                        <Text
+                          fontFamily="mono"
+                          fontSize="12px"
+                          fontWeight="600"
+                          color="#60A5FA"
+                        >
+                          {skill.command}
+                        </Text>
+                        <Text
+                          fontSize="13px"
+                          fontWeight="600"
+                          color="var(--bt-ink)"
+                        >
+                          {skill.label}
+                        </Text>
+                        {isPaid && (
+                          <Badge
+                            px={1.5}
+                            py={0}
+                            rounded="md"
+                            bg="rgba(34, 197, 94, 0.14)"
+                            color="#4ADE80"
+                            fontFamily="mono"
+                            fontSize="10px"
+                            textTransform="none"
+                          >
+                            402 · ${skill.priceUsdc} USDC
+                          </Badge>
+                        )}
+                      </HStack>
+                      <Text
+                        fontSize="12px"
+                        color="var(--bt-ink-muted)"
+                        noOfLines={2}
+                      >
+                        {skill.summary}
+                      </Text>
+                    </Stack>
+                    <IconButton
+                      aria-label={`Remove ${skill.command}`}
+                      size="xs"
+                      variant="ghost"
+                      color="var(--bt-ink-muted)"
+                      _hover={{
+                        color: "#F87171",
+                        bg: "rgba(239, 68, 68, 0.12)",
+                      }}
+                      icon={<RiDeleteBin6Line size={15} />}
+                      onClick={() => removeCustomSkill(skill.id)}
+                    />
+                  </Flex>
+
+                  {/* Per-skill x402 Monetization Bar */}
+                  <Flex
+                    pt={2}
+                    borderTop="1px solid var(--bt-border)"
+                    align="center"
+                    justify="space-between"
+                    gap={2}
+                    flexWrap="wrap"
+                  >
+                    <HStack spacing={2}>
+                      <Switch
+                        size="sm"
+                        colorScheme="green"
+                        isChecked={isPaid}
+                        onChange={(e) =>
+                          updateSkillPricing(
+                            skill.id,
+                            e.target.checked,
+                            skill.priceUsdc || "0.50"
+                          )
+                        }
+                      />
+                      <Text fontSize="11.5px" color="var(--bt-ink-muted)">
+                        Paid via x402 (Base USDC)
+                      </Text>
+                    </HStack>
+
+                    {isPaid && (
+                      <HStack spacing={1.5} flexWrap="wrap">
+                        {X402_PRICE_PRESETS.map((preset) => (
+                          <Button
+                            key={`${skill.id}-${preset}`}
+                            size="xs"
+                            h="24px"
+                            px={2}
+                            rounded="6px"
+                            bg={
+                              skill.priceUsdc === preset
+                                ? "rgba(34, 197, 94, 0.2)"
+                                : "var(--bt-surface)"
+                            }
+                            color={
+                              skill.priceUsdc === preset
+                                ? "#4ADE80"
+                                : "var(--bt-ink-muted)"
+                            }
+                            border="1px solid"
+                            borderColor={
+                              skill.priceUsdc === preset
+                                ? "rgba(34, 197, 94, 0.5)"
+                                : "var(--bt-border)"
+                            }
+                            fontFamily="mono"
+                            fontSize="10.5px"
+                            onClick={() =>
+                              updateSkillPricing(skill.id, true, preset)
+                            }
+                          >
+                            ${preset}
+                          </Button>
+                        ))}
+                        <Input
+                          h="24px"
+                          w="66px"
+                          px={1.5}
+                          rounded="6px"
+                          bg="var(--bt-surface)"
+                          border="1px solid var(--bt-border-strong)"
+                          color="var(--bt-ink)"
+                          fontFamily="mono"
+                          fontSize="11px"
+                          defaultValue={skill.priceUsdc}
+                          onBlur={(e) =>
+                            updateSkillPricing(
+                              skill.id,
+                              true,
+                              e.currentTarget.value
+                            )
+                          }
+                        />
+                      </HStack>
+                    )}
+                  </Flex>
                 </Stack>
-                <IconButton
-                  aria-label={`Remove ${skill.command}`}
-                  size="xs"
-                  variant="ghost"
-                  color="var(--bt-ink-muted)"
-                  _hover={{ color: "#F87171", bg: "rgba(239, 68, 68, 0.12)" }}
-                  icon={<RiDeleteBin6Line size={15} />}
-                  onClick={() => removeCustomSkill(skill.id)}
-                />
-              </Flex>
-            ))}
+              );
+            })}
           </Stack>
         )}
 
@@ -715,9 +892,19 @@ export default function ManageAiAgent() {
           bg="var(--bt-bg)"
           border="1px solid var(--bt-border)"
         >
-          <Text fontSize="12.5px" fontWeight="600" color="var(--bt-ink)">
-            Create a custom skill
-          </Text>
+          <Flex justify="space-between" align="center" gap={2} flexWrap="wrap">
+            <Text fontSize="12.5px" fontWeight="600" color="var(--bt-ink)">
+              Create a custom skill
+            </Text>
+            {payoutAddress && (
+              <HStack spacing={1.5} fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)">
+                <TokenLogo sym="USDC" size={14} chainId={8453} />
+                <Text>
+                  x402 payouts → {truncAddress(payoutAddress)} (100% direct)
+                </Text>
+              </HStack>
+            )}
+          </Flex>
           <HStack spacing={2}>
             <Input
               h="36px"
@@ -767,6 +954,95 @@ export default function ManageAiAgent() {
             value={skillInstructions}
             onChange={(e) => setSkillInstructions(e.currentTarget.value)}
           />
+
+          {/* Monetization selector for new skill */}
+          <Stack
+            spacing={2}
+            p={2.5}
+            rounded="9px"
+            bg="var(--bt-surface)"
+            border="1px solid var(--bt-border)"
+          >
+            <Flex justify="space-between" align="center" gap={2}>
+              <HStack spacing={2}>
+                <Switch
+                  size="sm"
+                  colorScheme="green"
+                  isChecked={skillX402Enabled}
+                  onChange={(e) => setSkillX402Enabled(e.target.checked)}
+                />
+                <Text fontSize="12px" fontWeight="600" color="var(--bt-ink)">
+                  Charge via x402 (Base USDC)
+                </Text>
+              </HStack>
+              <Badge
+                px={2}
+                py={0.5}
+                rounded="full"
+                bg={
+                  skillX402Enabled
+                    ? "rgba(34, 197, 94, 0.14)"
+                    : "var(--bt-surface-2)"
+                }
+                color={skillX402Enabled ? "#4ADE80" : "var(--bt-ink-muted)"}
+                fontFamily="mono"
+                fontSize="10px"
+                textTransform="none"
+              >
+                {skillX402Enabled ? `402 · $${skillPriceUsdc || "0.50"} USDC` : "Free"}
+              </Badge>
+            </Flex>
+
+            {skillX402Enabled && (
+              <Flex gap={1.5} align="center" flexWrap="wrap">
+                {X402_PRICE_PRESETS.map((preset) => (
+                  <Button
+                    key={`new-preset-${preset}`}
+                    size="xs"
+                    h="26px"
+                    px={2.5}
+                    rounded="7px"
+                    bg={
+                      skillPriceUsdc === preset
+                        ? "rgba(34, 197, 94, 0.2)"
+                        : "var(--bt-bg)"
+                    }
+                    color={
+                      skillPriceUsdc === preset
+                        ? "#4ADE80"
+                        : "var(--bt-ink-muted)"
+                    }
+                    border="1px solid"
+                    borderColor={
+                      skillPriceUsdc === preset
+                        ? "rgba(34, 197, 94, 0.5)"
+                        : "var(--bt-border)"
+                    }
+                    fontFamily="mono"
+                    fontSize="11px"
+                    onClick={() => setSkillPriceUsdc(preset)}
+                  >
+                    ${preset}
+                  </Button>
+                ))}
+                <Input
+                  h="26px"
+                  w="84px"
+                  px={2}
+                  rounded="7px"
+                  bg="var(--bt-bg)"
+                  border="1px solid var(--bt-border-strong)"
+                  color="var(--bt-ink)"
+                  fontFamily="mono"
+                  fontSize="11.5px"
+                  placeholder="0.50"
+                  value={skillPriceUsdc}
+                  onChange={(e) => setSkillPriceUsdc(e.currentTarget.value)}
+                />
+              </Flex>
+            )}
+          </Stack>
+
           <Flex align="center" justify="space-between" gap={2}>
             <HStack spacing={2}>
               <Switch

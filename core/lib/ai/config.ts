@@ -1,3 +1,5 @@
+import { normalizeX402PriceUsdc } from "../x402/index.ts";
+
 export interface OwnerSkillDef {
   id: string;
   command: string; // e.g. "/rates"
@@ -7,6 +9,10 @@ export interface OwnerSkillDef {
   promptTemplate: string;
   needsInput?: boolean;
   placeholder?: string;
+  /** Optional x402 Base USDC paywall flag */
+  x402Enabled?: boolean;
+  /** Normalized Base USDC price string, e.g. "0.50" */
+  priceUsdc?: string;
 }
 
 export interface OwnerWebhookToolParam {
@@ -122,20 +128,27 @@ export function normalizeAiConfig(raw?: Partial<BasenameAiConfig> | null): Basen
       ? raw.customSkills
           .filter((s) => s && typeof s.label === "string" && s.label.trim())
           .slice(0, 10)
-          .map((s, idx) => ({
-            id: s.id || `custom-skill-${idx + 1}`,
-            command: normalizeCommand(s.command || s.label),
-            label: s.label.trim().slice(0, 48),
-            summary: (s.summary || "").trim().slice(0, 140),
-            instructions: (s.instructions || "").trim().slice(0, 1200),
-            promptTemplate: (
-              s.promptTemplate || `Run ${s.label.trim()}`
-            )
-              .trim()
-              .slice(0, 200),
-            needsInput: Boolean(s.needsInput),
-            placeholder: s.placeholder?.trim().slice(0, 80),
-          }))
+          .map((s, idx) => {
+            const normalizedPrice = normalizeX402PriceUsdc(s.priceUsdc);
+            const x402Enabled = Boolean(s.x402Enabled && normalizedPrice);
+            return {
+              id: s.id || `custom-skill-${idx + 1}`,
+              command: normalizeCommand(s.command || s.label),
+              label: s.label.trim().slice(0, 48),
+              summary: (s.summary || "").trim().slice(0, 140),
+              instructions: (s.instructions || "").trim().slice(0, 1200),
+              promptTemplate: (
+                s.promptTemplate || `Run ${s.label.trim()}`
+              )
+                .trim()
+                .slice(0, 200),
+              needsInput: Boolean(s.needsInput),
+              placeholder: s.placeholder?.trim().slice(0, 80),
+              ...(x402Enabled
+                ? { x402Enabled: true, priceUsdc: normalizedPrice }
+                : {}),
+            };
+          })
       : [],
     customTools: Array.isArray(raw.customTools)
       ? raw.customTools
