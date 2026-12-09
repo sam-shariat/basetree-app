@@ -55,6 +55,7 @@ import {
 import { OWNER_SKILL_TEMPLATES } from "core/lib/ai/skills/catalog";
 import { TokenLogo } from "components/TokenLogo";
 import SettingsButton from "./SettingButton";
+import ManageProBanner from "./ManageProBanner";
 
 const X402_PRICE_PRESETS = ["0.10", "0.50", "1.00", "5.00"] as const;
 
@@ -439,6 +440,9 @@ export default function ManageAiAgent() {
 
   return (
     <Stack spacing={5}>
+      {/* 0. BaseTree Pro Plan & Live Monthly AI Usage Meter */}
+      <ManageProBanner domainName={domainName} />
+
       {/* 1. Identity & Persona */}
       <Box
         p={4}

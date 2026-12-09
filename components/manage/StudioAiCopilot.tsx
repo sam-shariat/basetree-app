@@ -212,7 +212,10 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
       });
 
       if (!res.ok || !res.body) {
-        throw new Error(`Studio AI request failed (HTTP ${res.status})`);
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(
+          errBody?.error || `Studio AI request failed (HTTP ${res.status})`
+        );
       }
 
       const reader = res.body.getReader();

@@ -1,8 +1,8 @@
 # Handoff — BaseTree
 
-## Active Task — Ready for Task 04 (Base Mini App & Gasless Paymaster) or Task 06 (BaseTree Pro)
+## Active Task — Ready for Task 05 (Verified Agent-to-Agent Intros & Inbound Deal Desk)
 
-_Tasks 01, 02, and 03 are complete and merged into `main`. Next up: Task 04 (Base Mini App & Paymaster), Task 05 (Verified Intros & Deal Desk), or Task 06 (BaseTree Pro & 30 msgs/mo Free Tier)._
+_Tasks 01, 02, 03, and 06 are complete and merged into `main` (Task 04 Farcaster Mini App / Paymaster deferred). Only Task 05 remains on the active Base Grant Roadmap._
 
 ## Active Base Grant Roadmap
 
@@ -26,9 +26,13 @@ _Tasks 01, 02, and 03 are complete and merged into `main`. Next up: Task 04 (Bas
   - [x] Built shared `components/claiming/RegisterBasenameCard.tsx` and upgraded `/app` (`components/sections/ClaimSection.tsx`) with 1–5y duration picker, primary-name toggle, atomic BaseTree profile init, ERC-8021 `bc_5fe0nhow` suffix, and instant Studio handoff.
   - [x] Built `components/Profile/SwapToPayPanel.tsx`, added `Wallet | Swap | QR` toggle & insufficient-balance swap CTA to `PaymentModalContent.tsx`, added `prepare_swap_payment` + `check_basename_availability` tools & inline cards (`ChatBlockCards.tsx`), and added Hero showcase prompt chips (`HeroSection.tsx`).
   - [x] Added 7 new automated tests (`registrar.test.ts`, `swapQuote.test.ts` — 14/14 total passing), passed `npx tsc --noEmit`, and live-verified `/api/basenames/check`, `/api/payments/swap-quote`, `/api/ai/chat`, and all page routes (`HTTP 200`).
-- [ ] **Task 04 — Base Mini App (Farcaster Mini App) & Gasless Studio Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md)
+- [ ] **Task 04 — Base Mini App (Farcaster Mini App — deferred) & Optional Gasless Studio Saves (Coinbase Paymaster)** → [docs/tasks/04-base-mini-app-and-paymaster-gasless.md](tasks/04-base-mini-app-and-paymaster-gasless.md) _(deferred)_
 - [ ] **Task 05 — Verified Agent-to-Agent Intros & Inbound "Hire / Collaborate" Deal Desk** → [docs/tasks/05-verified-agent-intros-and-deal-desk.md](tasks/05-verified-agent-intros-and-deal-desk.md)
-- [ ] **Task 06 — BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** → [docs/tasks/06-pro-subscriptions-and-ai-metering.md](tasks/06-pro-subscriptions-and-ai-metering.md)
+- [x] **Task 06 — BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** → [docs/tasks/06-pro-subscriptions-and-ai-metering.md](tasks/06-pro-subscriptions-and-ai-metering.md)
+  - [x] Built `core/lib/billing/plans.ts` (`FREE_MONTHLY_CHAT_LIMIT = 30`, `FREE_COPILOT_LIMIT = 3`, `FREE_CUSTOM_SKILLS_LIMIT = 1`, `PRO_MONTHLY_USDC = "9.00"`, `PRO_ANNUAL_USDC = "79.00"`, `BASENAME_REGISTRATION_MARKUP_BPS = 0`) & `core/lib/billing/usage.ts` (pluggable KV/file/memory store + fail-closed Base USDC receipt verifier with replay guard).
+  - [x] Built `GET /api/billing/status` & `POST /api/billing/activate`, and enforced Free tier monthly limits in `pages/api/ai/chat.ts` (`30/mo`, bypassing for verified x402 paid skills) and `pages/api/ai/studio-assist.ts` (`3/mo`).
+  - [x] Built `components/manage/ManageProBanner.tsx` (live monthly usage meter + 1-click Base USDC Pro checkout modal with ERC-8021 `bc_5fe0nhow` suffix) and wired clean quota banners into `ManageAiAgent.tsx`, `StudioAiCopilot.tsx`, and `AiAssistant.tsx`.
+  - [x] Added 5 new automated tests (`plans.test.ts`, `activate.test.ts` — 25/25 total passing), passed `npx tsc --noEmit`, and live-verified `/api/billing/status`, `/api/billing/activate`, and all routes (`HTTP 200`).
 
 ---
 

@@ -377,6 +377,24 @@ export default function AiAssistant({
         return;
       }
 
+      if (response.status === 429) {
+        const errBody = await response.json().catch(() => ({}));
+        const isMonthlyQuota = errBody?.code === "quota_exceeded";
+        const message = isMonthlyQuota
+          ? `${domainName} has reached its Free tier monthly limit (${errBody?.limit || 30}/${errBody?.limit || 30} AI messages). All profile links, socials, and Multichain Pay remain open — owners can upgrade to BaseTree Pro in Studio (${errBody?.upgradeUrl || `/name/${domainName}`}) for unlimited hosted AI.`
+          : errBody?.error || "Rate limit reached. Please try again shortly.";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: message, error: !isMonthlyQuota }
+              : m
+          )
+        );
+        setStatusError(isMonthlyQuota ? null : message);
+        setIsStreaming(false);
+        return;
+      }
+
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
         const message =

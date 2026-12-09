@@ -1,6 +1,6 @@
 # Task 06 — BaseTree Pro Subscriptions & Free Tier AI Metering
 
-**Status:** `planned`  
+**Status:** `done`  
 **Priority:** P1 (Sustainable On-Chain Revenue + Base Grant Traction)  
 **Target Branch:** `feat/pro-subscriptions-and-ai-metering`
 
@@ -48,8 +48,8 @@ Establish a clean, on-chain-native **Free vs. BaseTree Pro** model paid in **Bas
 - `core/lib/billing/__tests__/activate.test.ts` — validates Base USDC receipt verification (accepts valid `9` / `79` USDC transfer; rejects underpayment, wrong token, wrong recipient, reverted tx, replayed `txHash`).
 
 ## 6. Definition of Done
-- [ ] `core/lib/billing/plans.ts` & `usage.ts` implemented with exact `30/month` Free visitor chat cap.
-- [ ] On-chain Base USDC Pro checkout + fail-closed verifier (`/api/billing/activate` & `/api/billing/status`) live and tested.
-- [ ] Studio usage meter & Upgrade modal + graceful `AiAssistant.tsx` quota UX shipped.
-- [ ] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
-- [ ] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.
+- [x] `core/lib/billing/plans.ts` & `usage.ts` implemented with exact `30/month` Free visitor chat cap.
+- [x] On-chain Base USDC Pro checkout + fail-closed verifier (`/api/billing/activate` & `/api/billing/status`) live and tested.
+- [x] Studio usage meter & Upgrade modal + graceful `AiAssistant.tsx` quota UX shipped.
+- [x] Automated tests pass + `npx tsc --noEmit` exits `0` + live verification passes.
+- [x] `docs/HANDOFF.md` and `docs/tasks/BOARD.md` updated.

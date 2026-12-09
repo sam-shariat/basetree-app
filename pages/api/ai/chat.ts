@@ -26,6 +26,7 @@ import {
   usdcToAtomicUnits,
   verifyBaseUsdcPaymentReceipt,
 } from "@/core/lib/x402";
+import { checkAndConsumeChatQuota } from "@/core/lib/billing/usage";
 
 // Sliding-window per-IP rate limiter (35 requests / 10 minutes)
 const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
@@ -319,6 +320,37 @@ export default async function handler(
     };
   }
 
+  // Monthly per-Basename visitor chat quota enforcement (30 msgs/mo Free, 2,000/mo Pro).
+  // Verified x402 paid skill invocations bypass the Free monthly message cap.
+  let billingUsage: {
+    plan: "free" | "pro";
+    used: number;
+    limit: number;
+    remaining: number;
+  } | null = null;
+
+  if (!verifiedX402Payment) {
+    const quota = await checkAndConsumeChatQuota(profile.domainName);
+    billingUsage = {
+      plan: quota.status.plan,
+      used: quota.status.chatUsed,
+      limit: quota.status.chatLimit,
+      remaining: quota.status.chatRemaining,
+    };
+    if (!quota.allowed) {
+      return res.status(429).json({
+        code: "quota_exceeded",
+        error: `${profile.domainName} has reached its Free tier limit of ${quota.status.chatLimit} AI messages this month. The owner can upgrade to BaseTree Pro in Studio for unlimited hosted AI.`,
+        plan: quota.status.plan,
+        used: quota.status.chatUsed,
+        limit: quota.status.chatLimit,
+        remaining: 0,
+        monthKey: quota.status.monthKey,
+        upgradeUrl: `/name/${encodeURIComponent(profile.domainName)}`,
+      });
+    }
+  }
+
   const extra =
     typeof clientContext === "string"
       ? clientContext.trim().slice(0, 2000)
@@ -386,6 +418,7 @@ export default async function handler(
       provider: meta.provider,
       model: meta.model,
       toolsUsed: meta.toolsUsed,
+      ...(billingUsage ? { usage: billingUsage } : {}),
     });
   } catch (err: any) {
     console.error("[basetree:ai] Agent turn error:", err);
