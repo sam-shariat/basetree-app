@@ -20,6 +20,7 @@ import type {
   ToolDefinition,
   WebCitation,
 } from "@/core/lib/ai/tools/types";
+import { checkAndConsumeCopilotQuota } from "@/core/lib/billing/usage";
 
 export interface StudioProposal {
   id: string;
@@ -280,6 +281,20 @@ export default async function handler(
   const domainName = cleaned.includes(".")
     ? normalize(cleaned)
     : normalize(`${cleaned}.${MAIN_TLD}`);
+
+  // Enforce Free tier Studio Copilot limit (3 runs/month on Free; 500/month on Pro)
+  const copilotQuota = await checkAndConsumeCopilotQuota(domainName);
+  if (!copilotQuota.allowed) {
+    return res.status(429).json({
+      code: "copilot_quota_exceeded",
+      error: `You've used all ${copilotQuota.status.copilotLimit} free Studio AI Copilot runs this month for ${domainName}. Upgrade to BaseTree Pro ($9/mo in Base USDC) for unlimited Studio AI generations.`,
+      plan: copilotQuota.status.plan,
+      used: copilotQuota.status.copilotUsed,
+      limit: copilotQuota.status.copilotLimit,
+      remaining: 0,
+      upgradeUrl: `/name/${encodeURIComponent(domainName)}`,
+    });
+  }
 
   const snapshot: ResolvedProfileSnapshot = {
     domainName,
