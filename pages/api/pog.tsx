@@ -1,75 +1,100 @@
-import { SITE_URL } from "@/core/utils/constants";
 import { ImageResponse } from "@vercel/og";
 // eslint-disable-next-line @next/next/no-server-import-in-page
 import { NextRequest } from "next/server";
 
 export const config = {
-  runtime: "experimental-edge",
+  runtime: "edge",
 };
 
-const OgImageHandler = async (req: NextRequest) => {
-  const { searchParams } = new URL(req.url);
-  const _name = searchParams.get("name") || "Base User";
-  const name =
-    _name.includes(".bst") || _name.includes("base.eth")
-      ? _name
-      : _name + ".bst";
-  const title = searchParams.get("title");
-  const avatar = searchParams.get("avatar");
-  const subtitle = searchParams.get("subtitle");
-  const font = searchParams.get("font") ?? "Poppins";
-  const avatarShape = searchParams.get("avatarShape") || "round";
-  const bg = searchParams.get("bg");
-  const lightMode = searchParams.get("lightmode") || false;
-  const builderScore = searchParams.get("bScore");
-  const avatarRadius = avatarShape === 'circle' ? '100%' : avatarShape === 'none' ? '0px' : '30px';
+function sanitizeAvatarUrl(raw: string | null): string | null {
+  if (!raw) return null;
+  if (raw.startsWith("ipfs://")) {
+    return `https://gateway.pinata.cloud/ipfs/${raw.slice(7)}`;
+  }
+  if (raw.startsWith("/api/ipfs/")) {
+    return `https://gateway.pinata.cloud/ipfs/${raw.slice(10)}`;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:") return parsed.toString();
+  } catch {
+    return null;
+  }
+  return null;
+}
 
-  async function loadGoogleFont (_font: string, text: string) {
-    const url = `https://fonts.googleapis.com/css2?family=${font}&text=${encodeURIComponent(text)}`
-    const css = await (await fetch(url)).text()
-    const resource = css.match(/src: url\((.+)\) format\('(opentype|truetype)'\)/)
-   
+async function loadGoogleFont(fontName: string, text: string) {
+  try {
+    const url = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(
+      fontName
+    )}&text=${encodeURIComponent(text)}`;
+    const css = await (await fetch(url)).text();
+    const resource = css.match(
+      /src: url\((.+)\) format\('(opentype|truetype)'\)/
+    );
     if (resource) {
-      const response = await fetch(resource[1])
-      if (response.status == 200) {
-        return await response.arrayBuffer()
+      const response = await fetch(resource[1]);
+      if (response.status === 200) {
+        return await response.arrayBuffer();
       }
     }
-   
-    throw new Error('failed to load font data')
+  } catch {
+    // Graceful fallback to system font
   }
+  return null;
+}
 
+const ProfileOgHandler = async (req: NextRequest) => {
+  const { searchParams } = new URL(req.url);
+  const rawName = (searchParams.get("name") || "basetree.base.eth").slice(0, 64);
+  const name =
+    rawName.includes(".bst") || rawName.includes("base.eth")
+      ? rawName
+      : `${rawName}.base.eth`;
+  const title = (searchParams.get("title") || "").slice(0, 80);
+  const subtitle = (searchParams.get("subtitle") || "").slice(0, 100);
+  const avatar = sanitizeAvatarUrl(searchParams.get("avatar"));
+  const font = (searchParams.get("font") || "Poppins").slice(0, 40);
+  const avatarShape = searchParams.get("avatarShape") || "round";
+  const bg = searchParams.get("bg");
+  const lightMode = searchParams.get("lightmode") === "true";
+  const avatarRadius =
+    avatarShape === "circle" ? "100%" : avatarShape === "none" ? "0px" : "28px";
 
-  // const blob = await response.blob();
-  // const url = URL.createObjectURL(blob);
-  //console.log(url)
-  
+  const fontData = await loadGoogleFont(
+    font,
+    `${name}${title}${subtitle}BaseTree`
+  );
+
   return new ImageResponse(
     (
       <div
         style={{
-          background: bg ? bg : lightMode === "true" ? "#f5f5f5" : "#000000",
+          background: bg || (lightMode ? "#F4F6FA" : "#080B10"),
           width: "100%",
           height: "100%",
-          textAlign: "center",
-          alignContent: "center",
+          padding: "64px",
           alignItems: "center",
           justifyContent: "center",
-          fontFamily: font,
+          fontFamily: fontData ? "CustomFont" : "sans-serif",
           flexDirection: "row",
           display: "flex",
+          gap: "56px",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         {avatar && (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
-            alt={name + " Avatar Image"}
-            width={300}
-            height={300}
+            alt={`${name} avatar`}
+            width={260}
+            height={260}
             src={avatar}
             style={{
-              margin: "0 75px", 
               borderRadius: avatarRadius,
+              objectFit: "cover",
+              border: lightMode
+                ? "2px solid rgba(16, 21, 30, 0.14)"
+                : "2px solid rgba(244, 246, 250, 0.18)",
             }}
           />
         )}
@@ -77,80 +102,61 @@ const OgImageHandler = async (req: NextRequest) => {
           style={{
             flexDirection: "column",
             display: "flex",
+            maxWidth: "620px",
+            gap: "12px",
           }}
         >
           {title !== "" && (
-            <p
+            <div
               style={{
-                fontSize: 40,
-                fontFamily: "CustomFont",
-                lineHeight: 1,
-                maxWidth: 450,
-                color: lightMode === "true" ? "#161618" : "#f5f5f5",
-                textShadow: lightMode === 'true' ? 'none' : '0px 0px 8px #00000088',
-                textAlign: "left",
+                fontSize: 52,
+                fontWeight: 700,
+                lineHeight: 1.1,
+                color: lightMode ? "#080B10" : "#F4F6FA",
               }}
             >
               {title}
-            </p>
+            </div>
           )}
           {subtitle !== "" && (
-            <p
+            <div
               style={{
                 fontSize: 30,
-                lineHeight: 1,
-                color: lightMode === "true" ? "#000000ee" : "#ffffffee",
-                textShadow: lightMode === 'true' ? 'none' : '0px 0px 8px #00000077',
-                maxWidth: 450,
-                textAlign: "left",
+                lineHeight: 1.3,
+                color: lightMode ? "rgba(8, 11, 16, 0.78)" : "rgba(244, 246, 250, 0.82)",
               }}
             >
               {subtitle}
-            </p>
+            </div>
           )}
-
-          <p
+          <div
             style={{
-              fontSize: 30,
-              lineHeight: 1,
-              color: lightMode === "true" ? "#000000dd" : "#ffffffdd",
-              textShadow: lightMode === 'true' ? 'none' : '0px 0px 8px #00000066',
-              maxWidth: 450,
-              textAlign: "left",
+              fontSize: 28,
+              color: lightMode ? "#0052FF" : "#78A6FF",
+              marginTop: "6px",
             }}
           >
             {name}
-          </p>
-
-          {builderScore && builderScore !== "0" && (
-            <p
-              style={{
-                fontSize: 30,
-                lineHeight: 1,
-                color: lightMode === "true" ? "#000000ee" : "#ffffffee",
-                maxWidth: 450,
-                textShadow: lightMode === 'true' ? 'none' : '0px 0px 8px #00000066',
-                textAlign: "left",
-              }}
-            >
-              Builder Score - {builderScore}
-            </p>
-          )}
+          </div>
         </div>
       </div>
     ),
     {
-      width: 1146,
-      height: 600,
-      fonts: [
-        {
-          name: "CustomFont",
-          data: await loadGoogleFont(font, name+title+subtitle),
-          style: "normal",
-        },
-      ],
+      width: 1200,
+      height: 630,
+      ...(fontData
+        ? {
+            fonts: [
+              {
+                name: "CustomFont",
+                data: fontData,
+                style: "normal",
+              },
+            ],
+          }
+        : {}),
     }
-  )
+  );
 };
 
-export default OgImageHandler;
+export default ProfileOgHandler;

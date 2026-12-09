@@ -7,11 +7,11 @@ import { main_addresses } from "@/core/utils/contractAddresses";
 import axios from "axios";
 // Route that handles frame actions
 import {
+  Frame,
   FrameActionPayload,
   getFrameHtml,
   validateFrameMessage,
 } from "frames.js";
-import { Frame } from "frames.js/types";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, http } from "viem";
 import { base } from "viem/chains";
@@ -19,6 +19,7 @@ import { base } from "viem/chains";
 import ReverserRegistrarAbi from "@/abis/ReverseRegistrarAbi.json";
 import PublicResolverAbi from "@/abis/PublicResolverAbi.json";
 import { ipfsCheckedUrl } from "@/core/utils";
+import { getBasenameText } from "@/core/lib/ens";
 
 export const config = {
   runtime: "experimental-edge",
@@ -99,29 +100,18 @@ export default async function getResponse(
     });
   }
 
-  let display = await publicClient.getEnsText({
-    name: String(name),
-    key: "display",
-    universalResolverAddress: main_addresses.PublicResolver as `0x${string}`,
-  });
-
-  let avatar = await publicClient.getEnsText({
-    name: String(name),
-    key: "avatar",
-    universalResolverAddress: main_addresses.PublicResolver as `0x${string}`,
-  });
-
-  let location = await publicClient.getEnsText({
-    name: String(name),
-    key: "location",
-    universalResolverAddress: main_addresses.PublicResolver as `0x${string}`,
-  });
-
-  const styles = await publicClient.getEnsText({
-    name: String(name),
-    key: "xyz.basetree.styles",
-    universalResolverAddress: main_addresses.PublicResolver as `0x${string}`,
-  });
+  const resolver = main_addresses.PublicResolver as `0x${string}`;
+  let [display, avatar, location, styles] = await Promise.all([
+    getBasenameText(String(name), "display", resolver, publicClient as any),
+    getBasenameText(String(name), "avatar", resolver, publicClient as any),
+    getBasenameText(String(name), "location", resolver, publicClient as any),
+    getBasenameText(
+      String(name),
+      "xyz.basetree.styles",
+      resolver,
+      publicClient as any
+    ),
+  ]);
 
   const talentHeaders = new Headers();
   talentHeaders.append("X-API-KEY", process.env.NEXT_PUBLIC_TALENT_API || "");

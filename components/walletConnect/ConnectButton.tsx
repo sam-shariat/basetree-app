@@ -1,97 +1,52 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Button,
+  Avatar,
   Box,
-  useMediaQuery,
-  Text,
-  Center,
-  Stack,
-  useColorMode,
-  LightMode,
+  Button,
+  Flex,
+  IconButton,
+  LinkBox,
   Menu,
   MenuButton,
-  Flex,
-  Avatar,
   MenuList,
+  Stack,
+  Text,
   Tooltip,
-  IconButton,
   useClipboard,
-  LinkBox,
-  LinkOverlay,
+  useMediaQuery,
 } from "@chakra-ui/react";
 import NextLink from "next/link";
-
-import { LinkIcon } from "components/logos";
+import { WalletModal } from "@coinbase/onchainkit/wallet";
+import { useAccount, useBalance, useDisconnect, useSwitchChain } from "wagmi";
+import { arbitrum, base, mainnet, optimism, polygon } from "wagmi/chains";
+import { formatUnits } from "viem";
+import { useAtom } from "jotai";
 import {
-  AVATAR_API_URL,
-  FAUCET_URL,
-  IPFS_URLS,
-  SITE_DESCRIPTION,
-  SITE_LOGO_URL,
-  SITE_TITLE,
-  SITE_URL,
-  TLD,
-} from "core/utils/constants";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  RiLogoutBoxRLine,
-  RiFileCopyLine,
   RiCheckDoubleFill,
-  RiRefund2Line,
+  RiFileCopyLine,
+  RiLogoutBoxRLine,
+  RiShuffleLine,
 } from "react-icons/ri";
-import LogoIcon from "../logos/LogoIcon";
+import { LinkIcon } from "components/logos";
 import {
   chainAtom,
   connectedAccountAtom,
   isConnectedAtom,
-  networkAtom,
   primaryNameAtom,
 } from "core/atoms";
-import {
-  AutoConnect,
-  ConnectButton,
-  darkTheme,
-  lightTheme,
-  useActiveAccount,
-  useActiveWallet,
-  useConnect,
-  useConnectModal,
-  useDisconnect,
-  useWalletBalance,
-} from "thirdweb/react";
-import { createWallet, walletConnect, inAppWallet } from "thirdweb/wallets";
-import { client, mainViemClient, viemClient } from ".";
+import { AVATAR_API_URL, TLD } from "core/utils/constants";
+import { ipfsCheckedUrl, truncAddress } from "core/utils";
+import { mainViemClient, viemClient } from ".";
 import { getName } from "@base-tree/js/public";
-import {
-  addr,
-  name,
-} from "@/contracts/8453/Resolver";
-import { node } from "contracts/8453/ReverseRegistrar"
-import { Chain, getContract } from "thirdweb";
-import { base, baseSepolia } from "thirdweb/chains";
-import { truncAddress } from "core/utils";
-import Link from "next/link";
+import ReverseRegistrarAbi from "@/abis/ReverseRegistrarAbi.json";
+import PublicResolverAbi from "@/abis/PublicResolverAbi.json";
 import { main_addresses, test_addresses } from "@/core/utils/contractAddresses";
-
-const wallets = [
-  createWallet("io.metamask"),
-  createWallet("com.coinbase.wallet"),
-  walletConnect(),
-  inAppWallet({
-    auth: {
-      options: ["email", "google", "farcaster", "telegram", "discord", "phone"],
-    },
-  }),
-  //createWallet("com.trustwallet.app"),
-  //createWallet("io.zerion.wallet"),
-  //createWallet("me.rainbow"),
-  //createWallet("app.phantom"),
-];
+import { getBasenameText } from "@/core/lib/ens";
 
 interface Props {
   title?: string;
   style?: any;
-  onConnect?: Function | undefined;
+  onConnect?: () => void;
 }
 
 export default function ConnectWalletButton({
@@ -101,393 +56,432 @@ export default function ConnectWalletButton({
 }: Props) {
   const [notMobile] = useMediaQuery("(min-width: 800px)");
   const [small] = useMediaQuery("(min-width: 480px)");
-  const lightMode = useColorMode().colorMode === "light";
-  //const web3Name = createWeb3Name();
-  const [chain, setChain] = useAtom(chainAtom);
-  const isMainnet = chain === base ;
-  const addresses = isMainnet ? main_addresses : test_addresses ;
-  const [avatar, setAvatar] = useState('');
-  const [isConnected, setIsConnected] = useAtom(isConnectedAtom);
-  const [connectedAccount, setConnectedAccount] = useAtom(connectedAccountAtom);
-  const [primaryName, setPrimary] = useAtom(primaryNameAtom);
-  const { connect, isConnecting } = useConnectModal();
-  const _connectedAccount = useActiveAccount()?.address;
-  const { data, isLoading, isError } = useWalletBalance({
-    client,
-    chain: chain,
-    address: _connectedAccount,
-  });
-  const { onCopy, hasCopied } = useClipboard(String(connectedAccount));
+  const [selectedChain] = useAtom(chainAtom);
+  const isMainnet = !selectedChain || selectedChain.id === base.id;
+  const addresses = isMainnet ? main_addresses : test_addresses;
+
+  const {
+    address,
+    isConnected: wagmiConnected,
+    isConnecting,
+    isReconnecting,
+    chain: activeChain,
+  } = useAccount();
   const { disconnect } = useDisconnect();
-  const wallet = useActiveWallet();
+  const { switchChain } = useSwitchChain();
+  const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
+  const [showChainList, setShowChainList] = useState(false);
 
-  async function handleConnect() {
-    const wallet = await connect({ client, wallets: wallets }); // opens the connect modal
-    console.log("connected to", wallet);
-    setIsConnected(true);
-    setConnectedAccount(wallet.getAccount()?.address!);
-    if (wallet.getChain() !== chain) {
-      await wallet.switchChain(chain);
-    }
-    await getEthPrimary();
-    try {
-      if (onConnect) {
-        onConnect();
-      }
-    } catch (e) {
-      console.log(e);
-    }
-  }
-  //const ethAddress = useAtomValue(ethAtom);
-  const [checkName, setCheckName] = useState(false);
+  const SWITCHABLE_CHAINS = [
+    { id: base.id, name: "Base" },
+    { id: mainnet.id, name: "Ethereum" },
+    { id: arbitrum.id, name: "Arbitrum" },
+    { id: optimism.id, name: "Optimism" },
+    { id: polygon.id, name: "Polygon" },
+  ];
 
+  const { data: balanceData, isLoading: isBalanceLoading } = useBalance({
+    address,
+    chainId: activeChain?.id ?? base.id,
+    query: { enabled: Boolean(address) },
+  });
+
+  const [, setIsConnected] = useAtom(isConnectedAtom);
+  const [connectedAccount, setConnectedAccount] = useAtom(connectedAccountAtom);
+  const [primaryName, setPrimaryName] = useAtom(primaryNameAtom);
+  const [avatar, setAvatar] = useState("");
+  const prevAddressRef = useRef<string | undefined>(undefined);
+
+  const { onCopy, hasCopied } = useClipboard(String(address || connectedAccount || ""));
+
+  // Sync wagmi connection state with Jotai atoms across the app (never clear while reconnecting)
   useEffect(() => {
-    if (connectedAccount) {
-      getEthPrimary();
+    if (isConnecting || isReconnecting) return;
+    if (wagmiConnected && address) {
+      setIsConnected(true);
+      setConnectedAccount(address);
+      if (prevAddressRef.current && prevAddressRef.current !== address) {
+        setPrimaryName("");
+        setAvatar("");
+      }
+      if (!prevAddressRef.current && onConnect) {
+        try {
+          onConnect();
+        } catch {
+          // ignore callback errors
+        }
+      }
+      prevAddressRef.current = address;
+    } else {
+      setIsConnected(false);
+      setConnectedAccount("");
+      setPrimaryName("");
+      setAvatar("");
+      prevAddressRef.current = undefined;
     }
-  }, [connectedAccount]);
+  }, [
+    wagmiConnected,
+    isConnecting,
+    isReconnecting,
+    address,
+    setIsConnected,
+    setConnectedAccount,
+    setPrimaryName,
+    onConnect,
+  ]);
 
-  async function getEthPrimary() {
-    try {
-      if(!connectedAccount || primaryName) return;
-      //@ts-ignore
-      const _primary = await getName(viemClient, {
-        address: connectedAccount as `0x${string}`,
-      })
+  // Resolve primary Basename on Base Mainnet (or Sepolia)
+  useEffect(() => {
+    let cancelled = false;
+    async function resolvePrimary() {
+      if (!address) return;
+      try {
+        if (isMainnet) {
+          const revNode = (await mainViemClient.readContract({
+            address: main_addresses.ReverseRegistrar as `0x${string}`,
+            abi: ReverseRegistrarAbi,
+            functionName: "node",
+            args: [address],
+          })) as `0x${string}`;
 
-      if(_primary){
-        if(_primary.match){
-          setPrimary(_primary.name.replace(".bst",""));
-        } 
-      } else {
-        const _node: any = await node({
-          contract: getContract({
-            client: client,
-            address: addresses.ReverseRegistrar,
-            chain: chain,
-          }),
-          addr: connectedAccount as `0x${string}`,
-        });
+          const resolvedName = (await mainViemClient.readContract({
+            address: main_addresses.PublicResolver as `0x${string}`,
+            abi: PublicResolverAbi,
+            functionName: "name",
+            args: [revNode],
+          })) as string;
 
-        const _name: any = await name({
-          contract: getContract({
-            client: client,
-            address: addresses.PublicResolver,
-            chain: chain,
-          }),
-          node: _node as `0x${string}`,
-        });
-        console.log(_name);
-        setPrimary(_name.replace(".bst",""));
-      };
+          if (!cancelled && resolvedName) {
+            setPrimaryName(resolvedName.replace(".bst", ""));
+          }
+          return;
+        }
 
-    } catch {
-      (e: any) => {
-        console.log("error in eth primary", e);
-      };
+        // @ts-ignore
+        const _primary = await getName(viemClient, { address });
+        if (!cancelled && _primary && _primary.match) {
+          setPrimaryName(_primary.name.replace(".bst", ""));
+        }
+      } catch (e: any) {
+        if (!cancelled) {
+          console.warn("Unable to resolve primary Basename:", e?.message || e);
+        }
+      }
     }
-  }
 
-  const switchAccount = async () => {
-    await logout();
-    await handleConnect();
-  };
+    if (address && !primaryName) {
+      resolvePrimary();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [address, isMainnet, primaryName, setPrimaryName]);
 
-  const logout = async () => {
-    wallet && disconnect(wallet);
+  // Resolve avatar for primary Basename
+  useEffect(() => {
+    let cancelled = false;
+    async function getAvatar() {
+      try {
+        if (isMainnet) {
+          const _avatar = await getBasenameText(
+            primaryName,
+            "avatar",
+            addresses.PublicResolver as `0x${string}`
+          );
+          if (!cancelled) {
+            setAvatar(_avatar ? ipfsCheckedUrl(_avatar) : "");
+          }
+        } else {
+          if (!cancelled) {
+            setAvatar(AVATAR_API_URL + primaryName + "." + TLD);
+          }
+        }
+      } catch {
+        if (!cancelled) setAvatar("");
+      }
+    }
 
+    if (primaryName && primaryName.length > 5) {
+      getAvatar();
+    } else {
+      setAvatar("");
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [primaryName, isMainnet, addresses.PublicResolver]);
+
+  const handleDisconnect = () => {
+    disconnect();
     setConnectedAccount("");
     setIsConnected(false);
-    setPrimary("");
-
+    setPrimaryName("");
+    setAvatar("");
   };
 
-  const switchNetwork = async (chain: Chain) => {
-    setChain(chain);
-    if (wallet && wallet.getChain() !== chain) {
-      await wallet.switchChain(chain);
-    }
-    setPrimary('');
-    getEthPrimary();
-  };
-
-  useEffect(()=>{
-
-    async function getAvatar() {
-      if(isMainnet){
-        const _avatar = await mainViemClient.getEnsText({
-          name: primaryName,
-          key: 'avatar',
-          universalResolverAddress: addresses.PublicResolver as `0x${string}`,
-        });
-        setAvatar(_avatar ? IPFS_URLS[0] + _avatar.replace('ipfs://','') : '');
-      } else {
-        setAvatar(AVATAR_API_URL + primaryName + "." + TLD);
-      }
-    }
-
-    if(primaryName.length > 5){
-      getAvatar();
-    }
-  },[primaryName])
+  const formattedBalance =
+    balanceData && !isBalanceLoading
+      ? `${Number(formatUnits(balanceData.value, balanceData.decimals)).toFixed(4)} ${
+          notMobile ? balanceData.symbol : ""
+        }`
+      : isBalanceLoading
+      ? "Loading…"
+      : "—";
 
   return (
-    <>
-      <Box
-        w={style?.width ? style?.width :
-          title !== "Connect"
-            ? ["100%", "100%", "fit-content"]
-            : ["168px", "fit-content"]
-        }
-      >
-        <AutoConnect
-          wallets={wallets}
-          client={client}
-          onConnect={(wallet) => {
-            setIsConnected(true);
-            setConnectedAccount(String(wallet.getAccount()?.address));
-            if (wallet.getChain() !== chain) {
-              wallet.switchChain(chain);
-            }
-            getEthPrimary();
-          }}
-          appMetadata={{
-            logoUrl: SITE_LOGO_URL,
-            name: SITE_TITLE,
-            description: SITE_DESCRIPTION,
-            url: SITE_URL,
-          }}
-        />
-        {_connectedAccount ? (
-          <>
-            <Menu>
-              <MenuButton
-                as={Button}
-                size={"lg"}
-                rounded={"full"}
-                w={'auto'}
-                px={0}
-                pr={3}
-                colorScheme={lightMode ? "whiteAlpha" : "gray"}
-                bgColor={lightMode ? "whiteAlpha.900" : "whiteAlpha.100"}
-              >
-                <Flex
-                  gap={3}
-                  align={"center"}
-                  key={
-                    primaryName
-                      ? `primary-avatar-box-${primaryName}`
-                      : "wallet-avatar-box"
-                  }
-                >
-                  {primaryName !== "" ? (
-                    <Avatar
-                      color={!lightMode ? "var(--base)" : "var(--base)"}
-                      icon={
-                        <LinkIcon type="RiUserLine" size={22} color="#ffffff" />
-                      }
-                      bgColor={!lightMode ? "var(--base0)" : "var(--base0)"}
-                      rounded={"full"}
-                      src={avatar}
-                      size={["md"]}
-                    />
-                  ) : (
-                    <Box p={3} rounded={"full"} border={"1px #77777750 solid"}>
-                      <LinkIcon type="RiUserLine" size={22} color="#777777" />
-                    </Box>
-                  )}
-                  <Text
-                    fontWeight={"semibold"}
-                    textAlign={"left"}
-                    fontSize={["md", "lg"]}
-                    color={"#ffffff"}
-                    my={"0 !important"}
-                  >
-                    {primaryName && primaryName !== ""
-                      ? primaryName.length > (!small ? 8 : 16)
-                        ? primaryName?.slice(0, !small ? 8 : 16) + "..."
-                        : primaryName
-                      : truncAddress(connectedAccount)}
-                  </Text>
-                  {/* </Stack> */}
-                </Flex>
-              </MenuButton>
-              <MenuList
-                width={320}
-                mt={1}
-                py={2}
-                border={lightMode ? "none" : "1px #77777733 solid"}
-                shadow={lightMode ? "md" : "none"}
-                position={"relative"}
-                zIndex={1500}
-                rounded={"2xl"}
-                bg={lightMode ? "var(--white)" : "black"}
-              >
-                <Flex
-                  p={5}
+    <Box
+      w={
+        style?.width
+          ? style.width
+          : title !== "Connect"
+          ? ["100%", "100%", "fit-content"]
+          : ["168px", "fit-content"]
+      }
+    >
+      {wagmiConnected && address ? (
+        <Menu>
+          <MenuButton
+            as={Button}
+            size="md"
+            h="40px"
+            rounded="10px"
+            w="auto"
+            px={2.5}
+            bg="var(--bt-surface)"
+            border="1px solid var(--bt-border-strong)"
+            color="var(--bt-ink)"
+            _hover={{ bg: "var(--bt-surface-2)" }}
+            _active={{ bg: "var(--bt-surface-2)" }}
+          >
+            <Flex gap={2.5} align="center">
+              {primaryName ? (
+                <Avatar
+                  bgColor="var(--bt-accent)"
+                  rounded="full"
+                  src={avatar}
+                  size="xs"
+                />
+              ) : (
+                <Box
+                  w="24px"
+                  h="24px"
+                  rounded="full"
+                  bg="var(--bt-surface-2)"
+                  display="flex"
                   alignItems="center"
-                  gap={2}
-                  key={
-                    primaryName
-                      ? `primary-name-box-${primaryName}`
-                      : "wallet-name-box"
-                  }
+                  justifyContent="center"
                 >
-                  {/* {primaryName !== "" ? (
-                    <Avatar
-                      color={!lightMode ? "var(--base)" : "var(--base)"}
-                      icon={
-                        <LinkIcon type="RiUserLine" size={22} color="#ffffff" />
-                      }
-                      bgColor={!lightMode ? "var(--base0)" : "var(--base0)"}
-                      rounded={"full"}
-                      src={avatar}
-                      size={["md"]}
-                    />
+                  <LinkIcon type="RiUserLine" size={14} color="#8E9BB0" />
+                </Box>
+              )}
+              <Text
+                fontWeight="600"
+                fontFamily="mono"
+                textAlign="left"
+                fontSize="13px"
+                color="var(--bt-ink)"
+                my="0 !important"
+              >
+                {primaryName
+                  ? primaryName.length > (!small ? 10 : 18)
+                    ? primaryName.slice(0, !small ? 10 : 18) + "..."
+                    : primaryName
+                  : truncAddress(address)}
+              </Text>
+            </Flex>
+          </MenuButton>
+
+          <MenuList
+            width={300}
+            mt={2}
+            py={2}
+            border="1px solid var(--bt-border-strong)"
+            shadow="xl"
+            position="relative"
+            zIndex={1500}
+            rounded="14px"
+            bg="var(--bt-surface)"
+          >
+            <Flex px={4} py={3} alignItems="center" gap={2}>
+              <Stack gap={0.5} flexGrow={1} minW={0}>
+                <Text
+                  fontWeight="600"
+                  textAlign="left"
+                  fontFamily="mono"
+                  fontSize="13.5px"
+                  color="var(--bt-ink)"
+                  noOfLines={1}
+                  my="0 !important"
+                >
+                  {primaryName || truncAddress(address)}
+                </Text>
+                <Text
+                  fontWeight="500"
+                  textAlign="left"
+                  fontFamily="mono"
+                  my="0 !important"
+                  fontSize="12.5px"
+                  color="var(--bt-ink-muted)"
+                >
+                  {formattedBalance}
+                  {activeChain?.name ? ` · ${activeChain.name}` : ""}
+                </Text>
+              </Stack>
+
+              <Tooltip
+                borderRadius={6}
+                label="Copy address"
+                placement="bottom"
+                hasArrow
+              >
+                <IconButton
+                  onClick={onCopy}
+                  variant="ghost"
+                  size="sm"
+                  color="var(--bt-ink-muted)"
+                  _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
+                  aria-label="copy-wallet-address"
+                >
+                  {hasCopied ? (
+                    <RiCheckDoubleFill size={18} />
                   ) : (
-                    <Box p={3} rounded={"full"} border={"1px #77777750 solid"}>
-                      <LinkIcon type="RiUserLine" size={22} color="#777777" />
-                    </Box>
-                  )} */}
-                  <Stack gap={0.5} mx={1} flexGrow={1}>
-                    <Text
-                      fontWeight={"semibold"}
-                      textAlign={"left"}
-                      fontFamily={"Poppins"}
-                      fontSize="14px"
-                      my={"0 !important"}
-                    >
-                      {primaryName !== ""
-                        ? String(primaryName)
-                        : truncAddress(connectedAccount)}
-                    </Text>
-                    <Text
-                      fontWeight={"semibold"}
-                      textAlign={"left"}
-                      fontFamily={"Poppins"}
-                      my={"0 !important"}
-                      fontSize="14px"
-                      color="gray.500"
-                    >
-                      {!isLoading && !isError && data
-                        ? Number(data?.displayValue).toFixed(4)
-                        : "Loading"}{" "}
-                      {notMobile ? "ETH" : ""}
-                    </Text>
-                  </Stack>
-                  <Tooltip
-                    borderRadius={4}
-                    label={<Text p={2}>Copy Address</Text>}
-                    color={lightMode ? "white" : "black"}
-                    bgColor={lightMode ? "black" : "white"}
-                    placement="bottom"
-                    hasArrow
-                  >
-                    <IconButton
-                      onClick={onCopy}
-                      variant="ghost"
-                      aria-label="copy-wallet-address"
-                    >
-                      {hasCopied ? (
-                        <RiCheckDoubleFill size={22} />
-                      ) : (
-                        <RiFileCopyLine size={22} />
-                      )}
-                    </IconButton>
-                  </Tooltip>
-                  {/* <Tooltip
-                    borderRadius={4}
-                    label={<Text p={2}>Disconnect Wallet</Text>}
-                    hasArrow
-                    placement="bottom-end"
-                    color={lightMode ? "white" : "black"}
-                    bgColor={lightMode ? "black" : "white"}
-                  >
-                    <IconButton
-                      onClick={logout}
-                      variant="ghost"
-                      aria-label="disconnect-wallet"
-                    >
-                      <RiLogoutBoxRLine size={22} />
-                    </IconButton>
-                  </Tooltip> */}
-                </Flex>
-                <Stack gap={2} my={4} justify={"center"}>
-                  {primaryName && (
-                    <LinkBox px={5}>
-                      <Link href={"name/" + primaryName} passHref>
-                        <Button
-                          gap={2}
-                          width={"100%"}
-                          size="md"
-                        >
-                          <LinkIcon type="RiUserLine" size={22} />
-                          Profile
-                        </Button>
-                      </Link>
-                    </LinkBox>
+                    <RiFileCopyLine size={18} />
                   )}
+                </IconButton>
+              </Tooltip>
+            </Flex>
 
-                  <LinkBox px={5}>
-                    <Button
-                      as={NextLink}
-                      gap={2}
-                      href={"/names"}
-                      passHref
-                      width={"100%"}
-                      size="md"
-                    >
-                      <LinkIcon type="RiApps2Line" size={24} />
-                      {isMainnet ? 'My Basenames' : 'My Pages'}
-                    </Button>
-                  </LinkBox>
+            <Stack gap={2} px={4} pt={1} pb={2}>
+              {primaryName && (
+                <LinkBox>
+                  <Button
+                    as={NextLink}
+                    href={`/name/${primaryName}`}
+                    gap={2}
+                    width="100%"
+                    h="38px"
+                    rounded="9px"
+                    bg="var(--bt-bg)"
+                    color="var(--bt-ink)"
+                    border="1px solid var(--bt-border)"
+                    fontSize="13.5px"
+                    _hover={{ bg: "var(--bt-surface-2)" }}
+                  >
+                    <LinkIcon type="RiUserLine" size={18} />
+                    Edit Primary Profile
+                  </Button>
+                </LinkBox>
+              )}
 
-                  <Box px={5}>
-                    <Button
-                      onClick={logout}
-                      borderColor={"gray.800"}
-                      gap={2}
-                      width={"100%"}
-                    >
-                      <LinkIcon type="RiLogoutBoxRLine" size={22} />
-                      Disconnect
-                    </Button>
-                  </Box> 
+              <LinkBox>
+                <Button
+                  as={NextLink}
+                  href="/names"
+                  gap={2}
+                  width="100%"
+                  h="38px"
+                  rounded="9px"
+                  bg="var(--bt-bg)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border)"
+                  fontSize="13.5px"
+                  _hover={{ bg: "var(--bt-surface-2)" }}
+                >
+                  <LinkIcon type="RiApps2Line" size={18} />
+                  {isMainnet ? "My Basenames" : "My Pages"}
+                </Button>
+              </LinkBox>
 
-                  {/* <Box px={5}>
-                    <Button
-                      onClick={()=> switchNetwork(isMainnet ? baseSepolia : base)}
-                      borderColor={"gray.800"}
-                      gap={2}
-                      width={"100%"}
-                    >
-                      <LinkIcon type="RiShuffleLine" size={22} />
-                      Switch to {isMainnet ? 'Testnet' : 'Mainnet'}
-                    </Button>
-                  </Box> */}
-                </Stack>
-              </MenuList>
-            </Menu>
-          </>
-        ) : (
+              <Button
+                onClick={() => setShowChainList((prev) => !prev)}
+                gap={2}
+                width="100%"
+                h="38px"
+                rounded="9px"
+                bg="var(--bt-bg)"
+                color="var(--bt-ink)"
+                border="1px solid var(--bt-border)"
+                fontSize="13.5px"
+                _hover={{ bg: "var(--bt-surface-2)" }}
+              >
+                <RiShuffleLine size={16} />
+                Switch Network ({activeChain?.name || "Base"})
+              </Button>
+
+              {showChainList && (
+                <Flex gap={1.5} flexWrap="wrap" pt={0.5}>
+                  {SWITCHABLE_CHAINS.map((c) => {
+                    const active = activeChain?.id === c.id;
+                    return (
+                      <Button
+                        key={c.id}
+                        size="xs"
+                        h="28px"
+                        px={2.5}
+                        rounded="full"
+                        bg={active ? "var(--bt-accent)" : "var(--bt-bg)"}
+                        color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
+                        border="1px solid"
+                        borderColor={active ? "var(--bt-accent)" : "var(--bt-border)"}
+                        onClick={() => {
+                          switchChain?.({ chainId: c.id });
+                          setShowChainList(false);
+                        }}
+                      >
+                        {c.name}
+                      </Button>
+                    );
+                  })}
+                </Flex>
+              )}
+
+              <Button
+                onClick={handleDisconnect}
+                gap={2}
+                width="100%"
+                h="38px"
+                rounded="9px"
+                bg="transparent"
+                color="var(--bt-ink-muted)"
+                border="1px solid var(--bt-border)"
+                fontSize="13.5px"
+                _hover={{
+                  bg: "rgba(239, 68, 68, 0.12)",
+                  color: "#F87171",
+                  borderColor: "rgba(239, 68, 68, 0.35)",
+                }}
+              >
+                <RiLogoutBoxRLine size={17} />
+                Disconnect
+              </Button>
+            </Stack>
+          </MenuList>
+        </Menu>
+      ) : (
+        <>
           <Button
-            rounded={"full"}
-            onClick={handleConnect}
-            variant="solid"
-            colorScheme="light"
-            height={"47px"}
-            fontSize={"medium"}
-            width={
-              title !== "Connect"
-                ? ["100%", "100%", "fit-content"]
-                : ["144px"]
-            }
+            rounded="10px"
+            onClick={() => setIsWalletModalOpen(true)}
+            bg="var(--bt-accent)"
+            color="#FFFFFF"
+            _hover={{ bg: "var(--bt-accent-hover)", transform: "translateY(-1px)" }}
+            _active={{ transform: "translateY(0)" }}
+            transition="all 0.15s ease"
+            height="40px"
+            px={5}
+            fontSize="14px"
+            fontWeight="600"
+            width={title !== "Connect" ? ["100%", "100%", "fit-content"] : "auto"}
             {...style}
           >
             {title}
           </Button>
-        )}
-      </Box>
-    </>
+          <WalletModal
+            isOpen={isWalletModalOpen}
+            onClose={() => setIsWalletModalOpen(false)}
+          />
+        </>
+      )}
+    </Box>
   );
 }

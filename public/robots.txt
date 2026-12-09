@@ -3,7 +3,7 @@ User-agent: *
 Allow: /
 
 # Host
-Host: https://www.basetree.xyz
+Host: https://basetree.online
 
 # Sitemaps
-Sitemap: https://www.basetree.xyz/sitemap.xml
+Sitemap: https://basetree.online/sitemap.xml

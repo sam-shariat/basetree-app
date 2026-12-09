@@ -13,7 +13,8 @@ import {
   Text,
   useColorModeValue,
 } from "@chakra-ui/react";
-import Lottie from "react-lottie";
+import dynamic from "next/dynamic";
+const Lottie = dynamic(() => import("react-lottie") as any, { ssr: false }) as any;
 import * as animationData from "assets/animations/coming-soon.json";
 
 const Roadmap: NextPage = () => {
