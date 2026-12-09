@@ -5,9 +5,11 @@ import {
   SECONDS_PER_YEAR,
   buildBasenameRegisterRequest,
   clampRegistrationYears,
+  computeBridgeTopUpEth,
   computeBufferedRegistrationValue,
   formatEthPrice,
   normalizeBasenameLabel,
+  pickBestFundingChain,
 } from "../registrar.ts";
 
 test("normalizeBasenameLabel strips suffixes, lowercases, and validates length/charset", () => {
@@ -83,5 +85,64 @@ test("buildBasenameRegisterRequest produces valid 9-field UpgradeableRegistrarCo
   );
   assert.throws(() =>
     buildBasenameRegisterRequest({ label: "validname", owner: "not-an-address", years: 1 })
+  );
+});
+
+test("computeBridgeTopUpEth and pickBestFundingChain choose cheapest funded chain and safe top-up", () => {
+  // Small registration cost floors to 0.0010 ETH for reliable L2 bridge routing
+  assert.equal(
+    computeBridgeTopUpEth({
+      requiredWei: 100_000_000_000_000n, // 0.0001 ETH
+      currentBaseEthWei: 0n,
+    }),
+    "0.0010"
+  );
+
+  // Larger 4-char registration cost calculates shortfall + 0.0004 gas cushion rounded up
+  assert.equal(
+    computeBridgeTopUpEth({
+      requiredWei: 10_000_000_000_000_000n, // 0.01 ETH
+      currentBaseEthWei: 2_000_000_000_000_000n, // 0.002 ETH
+    }),
+    "0.0084"
+  );
+
+  // Prefers Optimism over Ethereum L1 when both have sufficient ETH
+  assert.equal(
+    pickBestFundingChain(
+      {
+        optimismEthWei: 5_000_000_000_000_000n,
+        ethereumEthWei: 50_000_000_000_000_000n,
+      },
+      1_000_000_000_000_000n
+    ),
+    "optimism"
+  );
+
+  // Falls back to Ethereum L1 when L2 balances are zero
+  assert.equal(
+    pickBestFundingChain(
+      {
+        optimismEthWei: 0n,
+        arbitrumEthWei: 0n,
+        ethereumEthWei: 20_000_000_000_000_000n,
+      },
+      1_000_000_000_000_000n
+    ),
+    "ethereum"
+  );
+
+  // Uses Base USDC when L2 ETH is zero and wallet holds >= 2 USDC on Base
+  assert.equal(
+    pickBestFundingChain(
+      {
+        optimismEthWei: 0n,
+        arbitrumEthWei: 0n,
+        ethereumEthWei: 0n,
+        baseUsdcRaw: 10_000_000n,
+      },
+      1_000_000_000_000_000n
+    ),
+    "base"
   );
 });

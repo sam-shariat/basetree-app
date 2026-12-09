@@ -85,6 +85,8 @@ type EvmChainKey = "base" | "ethereum" | "arbitrum" | "optimism" | "polygon";
 export interface SwapToPayPanelProps {
   recipient: string;
   recipientLabel?: string;
+  recipientHeading?: string;
+  actionVerb?: string;
   initialFromChain?: string;
   initialFromToken?: PaymentTokenOption;
   initialToChain?: string;
@@ -93,6 +95,7 @@ export interface SwapToPayPanelProps {
   amountMode?: "to" | "from";
   memo?: string;
   compact?: boolean;
+  onSuccess?: (info: { txHash: string; quote: SwapQuoteResult }) => void;
 }
 
 function toEvmChainKey(input?: string): EvmChainKey {
@@ -111,6 +114,8 @@ function chainByKey(key: EvmChainKey) {
 export default function SwapToPayPanel({
   recipient,
   recipientLabel,
+  recipientHeading,
+  actionVerb,
   initialFromChain,
   initialFromToken,
   initialToChain,
@@ -119,6 +124,7 @@ export default function SwapToPayPanel({
   amountMode: initialAmountMode = "to",
   memo,
   compact = false,
+  onSuccess,
 }: SwapToPayPanelProps) {
   const toast = useToast();
   const { address: senderAddress, isConnected, chainId: walletChainId } = useAccount();
@@ -311,7 +317,12 @@ export default function SwapToPayPanel({
     setSearchOpen(false);
     setSearchQuery("");
     const nextChain = chainByKey(nextKey);
-    setFromToken(getNativeTokenOption(nextChain.id));
+    // Avoid picking native ETH -> native ETH on the same chain (switch to USDC instead)
+    if (nextKey === toChainKey && toToken.isNative) {
+      setFromToken(getDefaultUsdcToken(nextChain.id));
+    } else {
+      setFromToken(getNativeTokenOption(nextChain.id));
+    }
   };
 
   const handleExecuteSwap = async () => {
@@ -383,6 +394,7 @@ export default function SwapToPayPanel({
         await publicClient.waitForTransactionReceipt({ hash });
       }
       setTxSuccess(true);
+      onSuccess?.({ txHash: hash, quote });
     } catch (err: any) {
       console.error("[basetree:swap-to-pay] execution error:", err);
       toast({
@@ -709,8 +721,9 @@ export default function SwapToPayPanel({
               letterSpacing="0.08em"
               color="var(--bt-ink-muted)"
             >
-              {amountMode === "to" ? "Recipient Receives" : "Spend Amount"} ·{" "}
-              {recipientLabel || truncAddress(recipient)}
+              {recipientHeading ||
+                (amountMode === "to" ? "Recipient Receives" : "Spend Amount")}{" "}
+              · {recipientLabel || truncAddress(recipient)}
             </Text>
             <HStack spacing={1.5}>
               <ChainLogo chain={toChainKey} size={13} />
@@ -946,8 +959,8 @@ export default function SwapToPayPanel({
           {isQuoteExpired
             ? "Quote expired — click refresh"
             : quote
-            ? `Swap ${quote.fromAmountFormatted} ${quote.fromToken.symbol} → Pay ${quote.toAmountFormatted} ${quote.toToken.symbol}`
-            : "Swap & Pay"}
+            ? `${actionVerb || "Swap"} ${quote.fromAmountFormatted} ${quote.fromToken.symbol} → ${quote.toAmountFormatted} ${quote.toToken.symbol}`
+            : actionVerb || "Swap & Pay"}
         </Button>
       ) : (
         <Flex justify="center" pt={1}>

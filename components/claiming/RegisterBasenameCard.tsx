@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import NextLink from "next/link";
 import {
   Badge,
@@ -11,45 +11,70 @@ import {
   Stack,
   Switch,
   Text,
+  Wrap,
+  WrapItem,
   useToast,
 } from "@chakra-ui/react";
 import {
   RiArrowRightLine,
   RiCheckLine,
   RiExternalLinkLine,
+  RiRefreshLine,
   RiShieldCheckLine,
+  RiSwapLine,
 } from "react-icons/ri";
 import {
   useAccount,
   useBalance,
   usePublicClient,
+  useReadContract,
   useSwitchChain,
   useWriteContract,
 } from "wagmi";
-import { base } from "wagmi/chains";
-import { formatEther } from "viem";
+import { arbitrum, base, mainnet, optimism } from "wagmi/chains";
+import { formatEther, formatUnits } from "viem";
 import { ConnectWalletButton } from "components/walletConnect";
 import { ChainLogo, TokenLogo } from "components/TokenLogo";
+import SwapToPayPanel from "components/Profile/SwapToPayPanel";
 import { BASE_BUILDER_DATA_SUFFIX } from "core/lib/builderCode";
+import {
+  ERC20_TRANSFER_ABI,
+  getDefaultUsdcToken,
+  getNativeTokenOption,
+} from "core/lib/payments";
 import {
   BASENAME_REGISTRAR_CONTROLLER,
   SECONDS_PER_YEAR,
   UPGRADEABLE_REGISTRAR_CONTROLLER_ABI,
   buildBasenameRegisterRequest,
   clampRegistrationYears,
+  computeBridgeTopUpEth,
   computeBufferedRegistrationValue,
   formatEthPrice,
   normalizeBasenameLabel,
+  pickBestFundingChain,
   type BasenameAvailabilityResult,
+  type FundingChainKey,
 } from "core/lib/basenames/registrar";
 import { MAIN_TLD } from "core/utils/constants";
 
 const DURATION_OPTIONS = [1, 2, 3, 5] as const;
+const BASE_USDC_ADDRESS =
+  "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" as const;
 
 export interface RegisterBasenameCardProps {
   label: string;
   initialData?: Partial<BasenameAvailabilityResult>;
   compact?: boolean;
+}
+
+function fmtShortEth(val?: bigint): string {
+  if (!val || val <= 0n) return "0";
+  const n = Number(formatEther(val));
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n < 0.0001) return "<0.0001";
+  if (n < 0.01) return n.toFixed(4);
+  return n.toFixed(3);
 }
 
 export default function RegisterBasenameCard({
@@ -72,6 +97,10 @@ export default function RegisterBasenameCard({
   );
   const [setAsPrimary, setSetAsPrimary] = useState<boolean>(true);
   const [initBaseTreeProfile, setInitBaseTreeProfile] = useState<boolean>(true);
+  const [showBridgePanel, setShowBridgePanel] = useState<boolean>(false);
+  const [selectedFundingChain, setSelectedFundingChain] =
+    useState<FundingChainKey | null>(null);
+  const [bridgeKey, setBridgeKey] = useState<number>(0);
 
   const [quote, setQuote] = useState<BasenameAvailabilityResult | null>(() => {
     if (
@@ -87,7 +116,10 @@ export default function RegisterBasenameCard({
         years: clampRegistrationYears(initialData.years ?? 1),
         durationSeconds:
           initialData.durationSeconds ||
-          (BigInt(clampRegistrationYears(initialData.years ?? 1)) * SECONDS_PER_YEAR).toString(),
+          (
+            BigInt(clampRegistrationYears(initialData.years ?? 1)) *
+            SECONDS_PER_YEAR
+          ).toString(),
         priceWei: initialData.priceWei,
         priceEth:
           initialData.priceEth || formatEthPrice(BigInt(initialData.priceWei)),
@@ -110,10 +142,43 @@ export default function RegisterBasenameCard({
   const [txHash, setTxHash] = useState<string>("");
   const [registered, setRegistered] = useState<boolean>(false);
 
-  const { data: baseEthBalance } = useBalance({
+  const available = quote?.available ?? false;
+  const checkMultiBalances = Boolean(address && isConnected && available);
+
+  // Live Base ETH balance
+  const {
+    data: baseEthBalance,
+    refetch: refetchBaseEth,
+    isRefetching: isRefetchingBaseEth,
+  } = useBalance({
     address,
     chainId: base.id,
     query: { enabled: Boolean(address && isConnected) },
+  });
+
+  // Live ETH balances on Optimism, Arbitrum, Ethereum + Base USDC so we can detect funds across chains
+  const { data: opEthBalance } = useBalance({
+    address,
+    chainId: optimism.id,
+    query: { enabled: checkMultiBalances },
+  });
+  const { data: arbEthBalance } = useBalance({
+    address,
+    chainId: arbitrum.id,
+    query: { enabled: checkMultiBalances },
+  });
+  const { data: ethMainnetBalance } = useBalance({
+    address,
+    chainId: mainnet.id,
+    query: { enabled: checkMultiBalances },
+  });
+  const { data: baseUsdcBalanceRaw } = useReadContract({
+    address: BASE_USDC_ADDRESS,
+    abi: ERC20_TRANSFER_ABI,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: base.id,
+    query: { enabled: checkMultiBalances },
   });
 
   const refreshQuote = useCallback(
@@ -151,7 +216,6 @@ export default function RegisterBasenameCard({
       setQuoteError(normalized.error || "Invalid Basename label.");
       return;
     }
-    // Skip initial fetch only if initialData already matches label + years
     if (
       initialData &&
       initialData.label === cleanLabel &&
@@ -169,13 +233,124 @@ export default function RegisterBasenameCard({
 
   const priceWeiBig = quote?.priceWei ? BigInt(quote.priceWei) : 0n;
   const bufferedValueBig = computeBufferedRegistrationValue(priceWeiBig, 200n);
+  const currentBaseEthWei = baseEthBalance?.value ?? 0n;
   const hasInsufficientEth =
     Boolean(isConnected && baseEthBalance && priceWeiBig > 0n) &&
-    (baseEthBalance?.value ?? 0n) < bufferedValueBig;
+    currentBaseEthWei < bufferedValueBig;
 
   const formattedEthBal = baseEthBalance
     ? Number(formatEther(baseEthBalance.value)).toFixed(5)
     : null;
+
+  const recommendedTopUpEth = useMemo(
+    () =>
+      computeBridgeTopUpEth({
+        requiredWei: bufferedValueBig,
+        currentBaseEthWei,
+      }),
+    [bufferedValueBig, currentBaseEthWei]
+  );
+
+  const bestDetectedChain = useMemo(
+    () =>
+      pickBestFundingChain(
+        {
+          optimismEthWei: opEthBalance?.value,
+          arbitrumEthWei: arbEthBalance?.value,
+          ethereumEthWei: ethMainnetBalance?.value,
+          baseUsdcRaw:
+            typeof baseUsdcBalanceRaw === "bigint" ? baseUsdcBalanceRaw : 0n,
+        },
+        bufferedValueBig
+      ),
+    [
+      opEthBalance?.value,
+      arbEthBalance?.value,
+      ethMainnetBalance?.value,
+      baseUsdcBalanceRaw,
+      bufferedValueBig,
+    ]
+  );
+
+  const detectedFundingOptions = useMemo(() => {
+    const items: Array<{
+      chainKey: FundingChainKey;
+      label: string;
+      balanceLabel: string;
+      symbol: "ETH" | "USDC";
+    }> = [];
+    if (opEthBalance && opEthBalance.value > 0n) {
+      items.push({
+        chainKey: "optimism",
+        label: "Optimism",
+        balanceLabel: `${fmtShortEth(opEthBalance.value)} ETH`,
+        symbol: "ETH",
+      });
+    }
+    if (arbEthBalance && arbEthBalance.value > 0n) {
+      items.push({
+        chainKey: "arbitrum",
+        label: "Arbitrum",
+        balanceLabel: `${fmtShortEth(arbEthBalance.value)} ETH`,
+        symbol: "ETH",
+      });
+    }
+    if (ethMainnetBalance && ethMainnetBalance.value > 0n) {
+      items.push({
+        chainKey: "ethereum",
+        label: "Ethereum",
+        balanceLabel: `${fmtShortEth(ethMainnetBalance.value)} ETH`,
+        symbol: "ETH",
+      });
+    }
+    if (typeof baseUsdcBalanceRaw === "bigint" && baseUsdcBalanceRaw >= 100_000n) {
+      const usdcVal = Number(formatUnits(baseUsdcBalanceRaw, 6)).toFixed(2);
+      items.push({
+        chainKey: "base",
+        label: "Base",
+        balanceLabel: `${usdcVal} USDC`,
+        symbol: "USDC",
+      });
+    }
+    return items;
+  }, [
+    opEthBalance,
+    arbEthBalance,
+    ethMainnetBalance,
+    baseUsdcBalanceRaw,
+  ]);
+
+  const activeFundingChain: FundingChainKey =
+    selectedFundingChain || bestDetectedChain || "optimism";
+
+  const handleSelectFundingOption = (chainKey: FundingChainKey) => {
+    setSelectedFundingChain(chainKey);
+    setShowBridgePanel(true);
+    setBridgeKey((k) => k + 1);
+  };
+
+  const handleBridgeSuccess = () => {
+    toast({
+      status: "info",
+      title: "Base ETH bridge submitted",
+      description:
+        "Refreshing your Base ETH balance automatically — usually lands in 1–5s.",
+      duration: 5000,
+      isClosable: true,
+    });
+    refetchBaseEth();
+    setTimeout(() => refetchBaseEth(), 2500);
+    setTimeout(() => refetchBaseEth(), 6000);
+    setTimeout(() => refetchBaseEth(), 12000);
+  };
+
+  // Auto-collapse bridge drawer once Base ETH arrives and covers registration
+  useEffect(() => {
+    if (!hasInsufficientEth && showBridgePanel && currentBaseEthWei >= bufferedValueBig && priceWeiBig > 0n) {
+      setShowBridgePanel(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasInsufficientEth]);
 
   const handleRegister = async () => {
     if (!address || !normalized.ok || !quote?.available) return;
@@ -192,7 +367,6 @@ export default function RegisterBasenameCard({
       const duration = BigInt(years) * SECONDS_PER_YEAR;
       let freshPriceWei = priceWeiBig;
 
-      // Re-verify live availability & exact on-chain registerPrice right before signing
       if (basePublicClient) {
         setTxStage("Verifying live Base price…");
         const [stillAvailable, livePrice] = await Promise.all([
@@ -380,7 +554,16 @@ export default function RegisterBasenameCard({
     );
   }
 
-  const available = quote?.available ?? false;
+  const initialBridgeFromToken =
+    activeFundingChain === "base"
+      ? getDefaultUsdcToken(base.id)
+      : getNativeTokenOption(
+          activeFundingChain === "optimism"
+            ? optimism.id
+            : activeFundingChain === "arbitrum"
+            ? arbitrum.id
+            : mainnet.id
+        );
 
   return (
     <Box
@@ -573,15 +756,156 @@ export default function RegisterBasenameCard({
               </HStack>
 
               {formattedEthBal !== null && (
-                <Text
-                  fontFamily="mono"
-                  fontSize="11.5px"
-                  color={hasInsufficientEth ? "#F87171" : "var(--bt-ink-muted)"}
-                >
-                  Base ETH: {formattedEthBal}
-                </Text>
+                <HStack spacing={1.5}>
+                  <Text
+                    fontFamily="mono"
+                    fontSize="11.5px"
+                    color={hasInsufficientEth ? "#F87171" : "var(--bt-ink-muted)"}
+                  >
+                    Base ETH: {formattedEthBal}
+                  </Text>
+                  <Button
+                    size="xs"
+                    h="22px"
+                    minW="22px"
+                    px={1}
+                    rounded="6px"
+                    bg="var(--bt-surface)"
+                    color="var(--bt-ink-muted)"
+                    border="1px solid var(--bt-border)"
+                    aria-label="Refresh Base ETH balance"
+                    isLoading={isRefetchingBaseEth}
+                    onClick={() => refetchBaseEth()}
+                  >
+                    <RiRefreshLine size={12} />
+                  </Button>
+                </HStack>
               )}
             </Flex>
+
+            {/* Multichain Balance Detection & 1-Click Bridge to Base ETH */}
+            {isConnected && address && (hasInsufficientEth || showBridgePanel) && (
+              <Box
+                p={3.5}
+                rounded="12px"
+                bg="rgba(0, 82, 255, 0.06)"
+                border="1px solid"
+                borderColor={
+                  hasInsufficientEth
+                    ? "rgba(0, 82, 255, 0.4)"
+                    : "var(--bt-border-strong)"
+                }
+              >
+                <Stack spacing={3}>
+                  <Flex
+                    justify="space-between"
+                    align={["flex-start", "center"]}
+                    direction={["column", "row"]}
+                    gap={2}
+                  >
+                    <Stack spacing={0.5}>
+                      <Text fontSize="13px" fontWeight="700" color="var(--bt-ink)">
+                        {hasInsufficientEth
+                          ? "Not enough ETH on Base — fund from another chain"
+                          : "Bridge or swap to Base ETH"}
+                      </Text>
+                      <Text fontSize="12px" color="var(--bt-ink-muted)">
+                        {detectedFundingOptions.length > 0
+                          ? "Detected balances in your connected wallet — pick one to bridge ETH directly to Base (~1s):"
+                          : "Bridge ETH from Optimism, Arbitrum, or Ethereum — or swap any Base token into Base ETH:"}
+                      </Text>
+                    </Stack>
+                    <Button
+                      size="xs"
+                      h="28px"
+                      px={3}
+                      rounded="8px"
+                      bg={showBridgePanel ? "var(--bt-surface)" : "var(--bt-accent)"}
+                      color="#FFFFFF"
+                      border="1px solid"
+                      borderColor={
+                        showBridgePanel ? "var(--bt-border-strong)" : "var(--bt-accent)"
+                      }
+                      fontSize="11.5px"
+                      fontWeight="600"
+                      leftIcon={<RiSwapLine size={13} />}
+                      flexShrink={0}
+                      onClick={() => setShowBridgePanel((v) => !v)}
+                    >
+                      {showBridgePanel ? "Hide Bridge" : "Bridge ETH to Base"}
+                    </Button>
+                  </Flex>
+
+                  {/* Detected multichain balances in the user's wallet */}
+                  {detectedFundingOptions.length > 0 && (
+                    <Wrap spacing={1.5}>
+                      {detectedFundingOptions.map((opt) => {
+                        const active =
+                          showBridgePanel && activeFundingChain === opt.chainKey;
+                        return (
+                          <WrapItem key={`fund-${opt.chainKey}`}>
+                            <Button
+                              size="xs"
+                              h="30px"
+                              px={2.5}
+                              rounded="8px"
+                              bg={
+                                active
+                                  ? "rgba(0, 82, 255, 0.22)"
+                                  : "var(--bt-surface)"
+                              }
+                              color="var(--bt-ink)"
+                              border="1px solid"
+                              borderColor={
+                                active
+                                  ? "var(--bt-accent)"
+                                  : "var(--bt-border-strong)"
+                              }
+                              fontFamily="mono"
+                              fontSize="11.5px"
+                              fontWeight="600"
+                              gap={1.5}
+                              _hover={{ borderColor: "var(--bt-accent)" }}
+                              onClick={() =>
+                                handleSelectFundingOption(opt.chainKey)
+                              }
+                            >
+                              <ChainLogo chain={opt.chainKey} size={14} />
+                              <Text>{opt.label}:</Text>
+                              <Text color="#4ADE80">{opt.balanceLabel}</Text>
+                            </Button>
+                          </WrapItem>
+                        );
+                      })}
+                    </Wrap>
+                  )}
+
+                  {/* Embedded LI.FI Bridge / Swap to user's own Base wallet */}
+                  {showBridgePanel && (
+                    <Box
+                      pt={1}
+                      borderTop="1px solid var(--bt-border)"
+                    >
+                      <SwapToPayPanel
+                        key={`claim-bridge-${activeFundingChain}-${bridgeKey}`}
+                        compact
+                        recipient={address}
+                        recipientLabel="Your Base Wallet"
+                        recipientHeading="Receive on Base"
+                        actionVerb="Bridge"
+                        initialFromChain={activeFundingChain}
+                        initialFromToken={initialBridgeFromToken}
+                        initialToChain="base"
+                        initialToToken={getNativeTokenOption(base.id)}
+                        initialAmount={recommendedTopUpEth}
+                        amountMode="to"
+                        onSuccess={handleBridgeSuccess}
+                      />
+                    </Box>
+                  )}
+                </Stack>
+              </Box>
+            )}
 
             {/* On-chain Registration Options */}
             <Stack spacing={2}>
@@ -638,33 +962,49 @@ export default function RegisterBasenameCard({
               </Flex>
             </Stack>
 
-            {hasInsufficientEth && (
-              <Text fontSize="12px" color="#F87171">
-                Insufficient ETH on Base Mainnet to cover registration + gas.
-              </Text>
-            )}
-
             {/* Primary Register CTA */}
             {isConnected ? (
-              <Button
-                h="46px"
-                w="100%"
-                rounded="11px"
-                bg="var(--bt-accent)"
-                color="#FFFFFF"
-                fontWeight="600"
-                fontSize="14.5px"
-                isLoading={isRegistering}
-                loadingText={txStage || "Registering…"}
-                isDisabled={isLoadingQuote || hasInsufficientEth}
-                onClick={handleRegister}
-                _hover={{ bg: "var(--bt-accent-hover)" }}
-              >
-                Register {fullName} ({quote.priceEth} ETH)
-              </Button>
+              <Stack spacing={2}>
+                <Button
+                  h="46px"
+                  w="100%"
+                  rounded="11px"
+                  bg="var(--bt-accent)"
+                  color="#FFFFFF"
+                  fontWeight="600"
+                  fontSize="14.5px"
+                  isLoading={isRegistering}
+                  loadingText={txStage || "Registering…"}
+                  isDisabled={isLoadingQuote || hasInsufficientEth}
+                  onClick={handleRegister}
+                  _hover={{ bg: "var(--bt-accent-hover)" }}
+                >
+                  {hasInsufficientEth
+                    ? `Need Base ETH to register (${quote.priceEth} ETH)`
+                    : `Register ${fullName} (${quote.priceEth} ETH)`}
+                </Button>
+                {!hasInsufficientEth && !showBridgePanel && (
+                  <Flex justify="flex-end">
+                    <Button
+                      size="xs"
+                      variant="link"
+                      color="var(--bt-ink-muted)"
+                      fontFamily="mono"
+                      fontSize="11px"
+                      leftIcon={<RiSwapLine size={12} />}
+                      _hover={{ color: "#60A5FA" }}
+                      onClick={() => setShowBridgePanel(true)}
+                    >
+                      Bridge / top up Base ETH from another chain
+                    </Button>
+                  </Flex>
+                )}
+              </Stack>
             ) : (
               <Flex justify="center" pt={1}>
-                <ConnectWalletButton title={`Connect wallet to register ${fullName}`} />
+                <ConnectWalletButton
+                  title={`Connect wallet to register ${fullName}`}
+                />
               </Flex>
             )}
 

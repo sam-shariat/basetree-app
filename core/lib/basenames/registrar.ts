@@ -274,6 +274,76 @@ export function formatEthPrice(priceWei: bigint): string {
   return ethNum.toFixed(4);
 }
 
+/** Default Base gas cushion (0.0004 ETH) added when bridging ETH to mint a Basename */
+export const DEFAULT_BASE_GAS_CUSHION_WEI = 400_000_000_000_000n;
+/** Default minimum bridge amount (0.001 ETH) so fast L2 bridges (GasZip/Across) route cleanly */
+export const DEFAULT_MIN_BRIDGE_ETH_WEI = 1_000_000_000_000_000n;
+
+/**
+ * Computes the recommended Base ETH top-up amount (in ETH string) needed to
+ * cover `requiredWei` + gas cushion minus the user's current Base ETH balance,
+ * floored at `minBridgeEthWei` so cross-chain bridges always return a route.
+ */
+export function computeBridgeTopUpEth(params: {
+  requiredWei: bigint;
+  currentBaseEthWei: bigint;
+  gasCushionWei?: bigint;
+  minBridgeEthWei?: bigint;
+}): string {
+  const cushion = params.gasCushionWei ?? DEFAULT_BASE_GAS_CUSHION_WEI;
+  const minBridge = params.minBridgeEthWei ?? DEFAULT_MIN_BRIDGE_ETH_WEI;
+  const target = params.requiredWei + cushion;
+  const shortfall =
+    target > params.currentBaseEthWei ? target - params.currentBaseEthWei : 0n;
+  const finalWei = shortfall > minBridge ? shortfall : minBridge;
+  const ethNum = Number(formatEther(finalWei));
+  if (!Number.isFinite(ethNum) || ethNum <= 0) return "0.001";
+  // Round up slightly to 4 decimal places so minor slippage never leaves user short
+  const roundedUp = Math.ceil(ethNum * 10_000) / 10_000;
+  return roundedUp.toFixed(4);
+}
+
+export type FundingChainKey = "optimism" | "arbitrum" | "ethereum" | "base";
+
+/**
+ * Picks the cheapest/fastest source chain where the user already holds enough
+ * funds to bridge/swap into Base ETH (Optimism -> Arbitrum -> Ethereum -> Base USDC).
+ */
+export function pickBestFundingChain(
+  balances: {
+    optimismEthWei?: bigint;
+    arbitrumEthWei?: bigint;
+    ethereumEthWei?: bigint;
+    baseUsdcRaw?: bigint; // 6 decimals
+  },
+  neededEthWei: bigint
+): FundingChainKey | null {
+  // Include a tiny source-chain gas headroom when checking L2/L1 ETH
+  const l2Threshold = neededEthWei + 100_000_000_000_000n;
+  const l1Threshold = neededEthWei + 500_000_000_000_000n;
+
+  if ((balances.optimismEthWei ?? 0n) >= l2Threshold) return "optimism";
+  if ((balances.arbitrumEthWei ?? 0n) >= l2Threshold) return "arbitrum";
+  if ((balances.baseUsdcRaw ?? 0n) >= 2_000_000n) return "base"; // >= 2 USDC on Base
+  if ((balances.ethereumEthWei ?? 0n) >= l1Threshold) return "ethereum";
+
+  // Fallback: pick whichever chain has the largest non-zero ETH balance
+  const candidates: Array<{ key: FundingChainKey; val: bigint }> = (
+    [
+      { key: "optimism" as const, val: balances.optimismEthWei ?? 0n },
+      { key: "arbitrum" as const, val: balances.arbitrumEthWei ?? 0n },
+      { key: "ethereum" as const, val: balances.ethereumEthWei ?? 0n },
+    ]
+  ).filter((c) => c.val > 0n);
+
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => (b.val > a.val ? 1 : b.val < a.val ? -1 : 0));
+    return candidates[0].key;
+  }
+  if ((balances.baseUsdcRaw ?? 0n) > 0n) return "base";
+  return null;
+}
+
 export interface BasenameRegisterRequest {
   name: string;
   owner: Address;
