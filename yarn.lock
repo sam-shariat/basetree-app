@@ -4485,6 +4485,11 @@
   resolved "https://registry.npmjs.org/@uiw/react-back-to-top/-/react-back-to-top-1.2.3.tgz"
   integrity sha512-WdQCipzq5BuaG4tM1cgdVC2DnVl/oLaOz8mL8JIpPgqIVJAR3iVW2oEttW+jppQx7ijdtop3GnfnN+o9VoU1nQ==
 
+"@vercel/analytics@^2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@vercel/analytics/-/analytics-2.0.1.tgz#d7d7bd37af7cfbeea95db5f132ae4889f4d26407"
+  integrity sha512-MTQG6V9qQrt1tsDeF+2Uoo5aPjqbVPys1xvnIftXSJYG2SrwXRHnqEvVoYID7BTruDz4lCd2Z7rM1BdkUehk2g==
+
 "@vercel/og@^0.6.2":
   version "0.6.2"
   resolved "https://registry.npmjs.org/@vercel/og/-/og-0.6.2.tgz"

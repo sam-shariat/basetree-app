@@ -9,6 +9,7 @@ import ThemeProvider from "components/Provider/ThemeProvider";
 import Layout from "components/Layout";
 import { useDirectionSetter } from "core/lib/hooks/use-directionSetter";
 import { GoogleAnalytics } from "@next/third-parties/google";
+import { Analytics } from "@vercel/analytics/next";
 import { wagmiConfig } from "core/lib/wagmi";
 import WalletStateSync from "components/walletConnect/WalletStateSync";
 import { CoinDefs } from "components/TokenLogo";
@@ -43,6 +44,7 @@ function MyApp({ Component, pageProps }: AppProps) {
             <WalletStateSync />
             <Layout>
               <Component {...pageProps} />
+              <Analytics />
               {gaId ? <GoogleAnalytics gaId={gaId} /> : null}
             </Layout>
           </OnchainKitProvider>
