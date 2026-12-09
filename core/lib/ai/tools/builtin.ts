@@ -1,0 +1,1123 @@
+import axios from "axios";
+import * as cheerio from "cheerio";
+import { createPublicClient, formatUnits, http, isAddress } from "viem";
+import { arbitrum, base, mainnet, optimism, polygon } from "viem/chains";
+import { normalize } from "viem/ens";
+import {
+  getBasenameAddress,
+  getBasenameOwnership,
+  getBasenameText,
+} from "@/core/lib/ens";
+import { main_addresses } from "@/core/utils/contractAddresses";
+import {
+  DEFAULT_RECORDS,
+  DEFAULT_SOCIAL_RECORDS,
+  MAIN_TLD,
+  SITE_URL,
+  getSocialTitle,
+} from "@/core/utils/constants";
+import { ipfsCheckedUrl } from "@/core/utils";
+import { buildSocialProfileUrl, formatSocialDisplayValue } from "@/core/lib/socials";
+import { fetchDebankPortfolio } from "@/core/lib/ai/debank";
+import { PAYMENT_CHAINS, getPaymentChainByKey } from "@/core/lib/payments";
+import { normalizeChainKey, resolveToken } from "@/core/lib/tokens/search";
+import {
+  fetchChainTransactions,
+  fetchMultichainTransactions,
+} from "@/core/lib/ai/activity";
+import {
+  createApiHttpError,
+  withGeminiKeyFailover,
+} from "@/core/lib/ai/geminiKeyPool";
+import {
+  BalanceCardItem,
+  NftCardItem,
+  ResolvedProfileSnapshot,
+  ToolExecutionResult,
+  TxCardItem,
+  WebCitation,
+} from "./types";
+import { validateSafePublicUrl, wrapUntrustedData } from "./untrusted";
+
+const CHAIN_CLIENTS = [
+  {
+    config: PAYMENT_CHAINS[0], // Base
+    chain: base,
+    alchemyHost: "base-mainnet",
+    publicRpc: "https://mainnet.base.org",
+  },
+  {
+    config: PAYMENT_CHAINS[1], // Ethereum
+    chain: mainnet,
+    alchemyHost: "eth-mainnet",
+    publicRpc: "https://eth.llamarpc.com",
+  },
+  {
+    config: PAYMENT_CHAINS[2], // Arbitrum
+    chain: arbitrum,
+    alchemyHost: "arb-mainnet",
+    publicRpc: "https://arb1.arbitrum.io/rpc",
+  },
+  {
+    config: PAYMENT_CHAINS[3], // Optimism
+    chain: optimism,
+    alchemyHost: "opt-mainnet",
+    publicRpc: "https://mainnet.optimism.io",
+  },
+  {
+    config: PAYMENT_CHAINS[4], // Polygon
+    chain: polygon,
+    alchemyHost: "polygon-mainnet",
+    publicRpc: "https://polygon-rpc.com",
+  },
+] as const;
+
+const ALCHEMY_NFT_HOSTS: Record<string, { host: string; explorer: string }> = {
+  base: {
+    host: "base-mainnet.g.alchemy.com",
+    explorer: "https://basescan.org/nft/",
+  },
+  ethereum: {
+    host: "eth-mainnet.g.alchemy.com",
+    explorer: "https://etherscan.io/nft/",
+  },
+  polygon: {
+    host: "polygon-mainnet.g.alchemy.com",
+    explorer: "https://polygonscan.com/nft/",
+  },
+  arbitrum: {
+    host: "arb-mainnet.g.alchemy.com",
+    explorer: "https://arbiscan.io/nft/",
+  },
+  optimism: {
+    host: "opt-mainnet.g.alchemy.com",
+    explorer: "https://optimistic.etherscan.io/nft/",
+  },
+};
+
+function resolveTargetAddress(
+  inputAddress: unknown,
+  profile: ResolvedProfileSnapshot
+): string | null {
+  if (typeof inputAddress === "string" && isAddress(inputAddress.trim())) {
+    return inputAddress.trim();
+  }
+  return profile.resolvedAddress || profile.registryOwner || null;
+}
+
+/**
+ * 1. Query recent transactions & ERC-20 transfers across Base, Ethereum, Arbitrum, Optimism, Polygon (or a single chain) via Etherscan V2.
+ */
+export async function runQueryWalletTransactions(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const address = resolveTargetAddress(args.address, profile);
+  if (!address) {
+    return {
+      ok: false,
+      traceSummary: "No wallet address found",
+      llmOutput: JSON.stringify({ error: "No EVM address resolved for this Basename." }),
+    };
+  }
+
+  const chainArg = String(args.chain || "all").toLowerCase();
+  const kind = String(args.kind || "all").toLowerCase();
+  const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 15);
+
+  const apiKey =
+    process.env.BASESCAN_API_KEY ||
+    process.env.ETHERSCAN_API_KEY ||
+    process.env.NEXT_PUBLIC_BASESCAN_API_KEY ||
+    process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ||
+    "";
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      traceSummary: "Explorer API key missing",
+      llmOutput: JSON.stringify({
+        error: "BASESCAN_API_KEY / ETHERSCAN_API_KEY is not configured on the server.",
+      }),
+    };
+  }
+
+  try {
+    let items: TxCardItem[] = [];
+    let chainLabel = "Multichain (5 EVM)";
+
+    if (chainArg === "all" || chainArg === "multichain") {
+      const multi = await fetchMultichainTransactions(address, 5, limit);
+      items = multi.items;
+    } else {
+      const matched = getPaymentChainByKey(chainArg) || PAYMENT_CHAINS[0];
+      chainLabel = matched.name;
+      items = await fetchChainTransactions(
+        address,
+        matched.chainKey,
+        kind,
+        limit,
+        apiKey
+      );
+    }
+
+    return {
+      ok: true,
+      traceSummary: `Checked ${items.length} ${chainLabel} transaction${items.length === 1 ? "" : "s"}`,
+      llmOutput: JSON.stringify({
+        chain: chainLabel,
+        address,
+        count: items.length,
+        transactions: items.map((t) => ({
+          chain: t.chainName || chainLabel,
+          date: t.timestamp ? new Date(t.timestamp * 1000).toISOString().slice(0, 16) : "unknown",
+          direction: t.direction,
+          amount: `${t.value} ${t.asset}`,
+          method: t.method,
+          counterparty: t.counterparty,
+          url: t.explorerUrl,
+        })),
+      }),
+      card: {
+        kind: "transactions",
+        chain: chainLabel,
+        address,
+        items,
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: `Failed to fetch ${chainArg} transactions`,
+      llmOutput: JSON.stringify({ error: err?.message || "Explorer lookup failed." }),
+    };
+  }
+}
+
+/**
+ * 2. Query full multichain EVM portfolio (wallet tokens + DeFi positions)
+ *    exclusively via Setova's signed DeBank client with retries.
+ */
+export async function runQueryWalletBalances(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const address = resolveTargetAddress(args.address, profile);
+  if (!address) {
+    return {
+      ok: false,
+      traceSummary: "No wallet address found",
+      llmOutput: JSON.stringify({
+        error: "No EVM address resolved for this Basename.",
+      }),
+    };
+  }
+
+  try {
+    const portfolio = await fetchDebankPortfolio(address);
+    const fmtAmount = (n: number) =>
+      n >= 1000
+        ? n.toLocaleString("en-US", { maximumFractionDigits: 2 })
+        : n >= 1
+        ? n.toFixed(3)
+        : n.toPrecision(3);
+
+    const totalFormatted = portfolio.totalNetUsd.toLocaleString("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 2,
+    });
+
+    return {
+      ok: true,
+      traceSummary: `DeBank portfolio · ${totalFormatted} across ${portfolio.chainsActive} chain${
+        portfolio.chainsActive === 1 ? "" : "s"
+      }`,
+      llmOutput: JSON.stringify({
+        source: "debank",
+        address: portfolio.address,
+        totalNetUsd: Number(portfolio.totalNetUsd.toFixed(2)),
+        walletUsd: Number(portfolio.walletUsd.toFixed(2)),
+        defiUsd: Number(portfolio.defiUsd.toFixed(2)),
+        chainsActive: portfolio.chainsActive,
+        topTokens: portfolio.tokens.slice(0, 12).map((t) => ({
+          symbol: t.symbol,
+          chain: t.chainName,
+          amount: fmtAmount(t.amount),
+          valueUsd: Number(t.valueUsd.toFixed(2)),
+        })),
+        defiPositions: portfolio.defi.slice(0, 8).map((d) => ({
+          protocol: d.protocol,
+          type: d.positionType,
+          chain: d.chainName,
+          tokens: d.tokensLabel,
+          valueUsd: Number(d.valueUsd.toFixed(2)),
+        })),
+      }),
+      card: {
+        kind: "portfolio",
+        address: portfolio.address,
+        totalNetUsd: portfolio.totalNetUsd,
+        walletUsd: portfolio.walletUsd,
+        defiUsd: portfolio.defiUsd,
+        chainsActive: portfolio.chainsActive,
+        tokens: portfolio.tokens.slice(0, 10).map((t) => ({
+          symbol: t.symbol,
+          chainName: t.chainName,
+          chainColor: t.chainColor,
+          amount: fmtAmount(t.amount),
+          valueUsd: t.valueUsd,
+          logoUrl: t.logoUrl,
+        })),
+        defi: portfolio.defi.slice(0, 8).map((d) => ({
+          protocol: d.protocol,
+          positionType: d.positionType,
+          chainName: d.chainName,
+          chainColor: d.chainColor,
+          tokensLabel: d.tokensLabel,
+          valueUsd: d.valueUsd,
+        })),
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: "DeBank portfolio temporarily unavailable",
+      llmOutput: JSON.stringify({
+        source: "debank",
+        address,
+        totalNetUsd: null,
+        error:
+          err?.message ||
+          "DeBank did not respond after retries. Do NOT report $0 — state clearly that DeBank could not be reached right now.",
+      }),
+    };
+  }
+}
+
+/**
+ * 2b. Live spot token price + 24h change (CoinGecko / DexScreener public APIs).
+ */
+const COINGECKO_SYMBOL_MAP: Record<string, { id: string; name: string }> = {
+  eth: { id: "ethereum", name: "Ethereum" },
+  weth: { id: "ethereum", name: "Ethereum" },
+  btc: { id: "bitcoin", name: "Bitcoin" },
+  cbbtc: { id: "bitcoin", name: "Coinbase Wrapped BTC" },
+  wbtc: { id: "bitcoin", name: "Wrapped Bitcoin" },
+  sol: { id: "solana", name: "Solana" },
+  usdc: { id: "usd-coin", name: "USD Coin" },
+  usdt: { id: "tether", name: "Tether" },
+  aero: { id: "aerodrome-finance", name: "Aerodrome Finance" },
+  degen: { id: "degen-base", name: "Degen (Base)" },
+  brett: { id: "based-brett", name: "Brett" },
+  virtual: { id: "virtual-protocol", name: "Virtuals Protocol" },
+  link: { id: "chainlink", name: "Chainlink" },
+  aave: { id: "aave", name: "Aave" },
+  uni: { id: "uniswap", name: "Uniswap" },
+  arb: { id: "arbitrum", name: "Arbitrum" },
+  op: { id: "optimism", name: "Optimism" },
+  pol: { id: "polygon-ecosystem-token", name: "Polygon" },
+  matic: { id: "polygon-ecosystem-token", name: "Polygon" },
+  hype: { id: "hyperliquid", name: "Hyperliquid" },
+  ens: { id: "ethereum-name-service", name: "ENS" },
+};
+
+export async function runQueryTokenPrice(
+  args: Record<string, any>
+): Promise<ToolExecutionResult> {
+  const rawToken = String(args.token || "").trim();
+  if (!rawToken) {
+    return {
+      ok: false,
+      traceSummary: "Missing token symbol",
+      llmOutput: JSON.stringify({ error: "Provide a token symbol or name (e.g. ETH, AERO, DEGEN)." }),
+    };
+  }
+
+  const key = rawToken.toLowerCase().replace(/^\$/, "");
+  const known = COINGECKO_SYMBOL_MAP[key];
+
+  try {
+    if (known) {
+      const url = `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(
+        known.id
+      )}&vs_currencies=usd&include_24hr_change=true&include_market_cap=true`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (res.ok) {
+        const data = await res.json();
+        const entry = data?.[known.id];
+        if (entry && typeof entry.usd === "number") {
+          const symbol = key.toUpperCase();
+          return {
+            ok: true,
+            traceSummary: `${symbol} · $${entry.usd.toLocaleString("en-US", { maximumFractionDigits: 4 })}`,
+            llmOutput: JSON.stringify({
+              symbol,
+              name: known.name,
+              priceUsd: entry.usd,
+              change24h: entry.usd_24h_change ?? null,
+              marketCapUsd: entry.usd_market_cap ?? null,
+              source: "CoinGecko",
+            }),
+            card: {
+              kind: "token_price",
+              symbol,
+              name: known.name,
+              priceUsd: entry.usd,
+              change24h: entry.usd_24h_change ?? null,
+              marketCapUsd: entry.usd_market_cap ?? null,
+              source: "CoinGecko",
+            },
+          };
+        }
+      }
+    }
+
+    // Fallback to DexScreener (great for Base ecosystem & long-tail tokens!)
+    const dsRes = await fetch(
+      `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(rawToken)}`,
+      { signal: AbortSignal.timeout(6000) }
+    );
+    if (dsRes.ok) {
+      const dsData = await dsRes.json();
+      const pairs = Array.isArray(dsData?.pairs) ? dsData.pairs : [];
+      const best =
+        pairs.find((p: any) => p.chainId === "base" && Number(p.priceUsd) > 0) ||
+        pairs.find((p: any) => Number(p.priceUsd) > 0);
+      if (best) {
+        const priceUsd = Number(best.priceUsd);
+        const symbol = String(best.baseToken?.symbol || rawToken.toUpperCase());
+        const name = String(best.baseToken?.name || symbol);
+        const change24h =
+          typeof best.priceChange?.h24 === "number" ? best.priceChange.h24 : null;
+        const marketCapUsd =
+          typeof best.marketCap === "number"
+            ? best.marketCap
+            : typeof best.fdv === "number"
+            ? best.fdv
+            : null;
+        return {
+          ok: true,
+          traceSummary: `${symbol} · $${priceUsd < 1 ? priceUsd.toPrecision(4) : priceUsd.toLocaleString("en-US", { maximumFractionDigits: 4 })}`,
+          llmOutput: JSON.stringify({
+            symbol,
+            name,
+            chain: best.chainId,
+            priceUsd,
+            change24h,
+            marketCapUsd,
+            source: "DexScreener",
+          }),
+          card: {
+            kind: "token_price",
+            symbol,
+            name,
+            priceUsd,
+            change24h,
+            marketCapUsd,
+            source: `DexScreener (${best.chainId})`,
+          },
+        };
+      }
+    }
+
+    return {
+      ok: false,
+      traceSummary: `No live price found for ${rawToken}`,
+      llmOutput: JSON.stringify({
+        error: `Could not find a live USD spot price for "${rawToken}".`,
+      }),
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: `Price lookup failed for ${rawToken}`,
+      llmOutput: JSON.stringify({ error: err?.message || "Price lookup failed." }),
+    };
+  }
+}
+
+/**
+ * 3. Query owned NFTs & Basenames via Alchemy NFT API v3.
+ */
+export async function runQueryWalletNfts(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const address = resolveTargetAddress(args.address, profile);
+  if (!address) {
+    return {
+      ok: false,
+      traceSummary: "No wallet address found",
+      llmOutput: JSON.stringify({ error: "No EVM address resolved for this Basename." }),
+    };
+  }
+
+  const chainKey = String(args.chain || "base").toLowerCase();
+  const cfg = ALCHEMY_NFT_HOSTS[chainKey] || ALCHEMY_NFT_HOSTS.base;
+  const chainLabel = chainKey.charAt(0).toUpperCase() + chainKey.slice(1);
+  const limit = Math.min(Math.max(Number(args.limit) || 8, 1), 16);
+
+  const alchemyKey =
+    process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_API || "";
+  if (!alchemyKey) {
+    return {
+      ok: false,
+      traceSummary: "Alchemy key missing",
+      llmOutput: JSON.stringify({ error: "ALCHEMY_API_KEY is not configured." }),
+    };
+  }
+
+  try {
+    const url = `https://${cfg.host}/nft/v3/${alchemyKey}/getNFTsForOwner?owner=${encodeURIComponent(
+      address
+    )}&withMetadata=true&excludeFilters[]=SPAM&pageSize=${limit}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const data = await res.json();
+    const rawNfts = Array.isArray(data?.ownedNfts) ? data.ownedNfts : [];
+
+    const items: NftCardItem[] = rawNfts.slice(0, limit).map((nft: any) => {
+      const contractAddress = String(nft?.contract?.address || "");
+      const tokenId = String(nft?.tokenId || "");
+      const imageUrl =
+        nft?.image?.thumbnailUrl ||
+        nft?.image?.cachedUrl ||
+        nft?.image?.pngUrl ||
+        "";
+      return {
+        name:
+          String(
+            nft?.name ||
+              nft?.raw?.metadata?.name ||
+              `${nft?.contract?.name || "NFT"} #${tokenId.slice(0, 6)}`
+          ).slice(0, 80),
+        collection: String(
+          nft?.contract?.openSeaMetadata?.collectionName ||
+            nft?.contract?.name ||
+            "Collection"
+        ).slice(0, 60),
+        imageUrl: imageUrl ? ipfsCheckedUrl(imageUrl) : "",
+        tokenId,
+        contractAddress,
+        explorerUrl: contractAddress
+          ? `${cfg.explorer}${contractAddress}/${tokenId}`
+          : "",
+      };
+    });
+
+    return {
+      ok: true,
+      traceSummary: `Found ${items.length} NFT${items.length === 1 ? "" : "s"} on ${chainLabel}`,
+      llmOutput: wrapUntrustedData(
+        `alchemy_nfts:${chainKey}`,
+        JSON.stringify({
+          chain: chainLabel,
+          address,
+          totalCount: data?.totalCount ?? items.length,
+          nfts: items.map((n) => ({
+            name: n.name,
+            collection: n.collection,
+            contract: n.contractAddress,
+            tokenId: n.tokenId,
+          })),
+        })
+      ),
+      card: {
+        kind: "nfts",
+        chain: chainLabel,
+        address,
+        items,
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: `Failed to fetch ${chainLabel} NFTs`,
+      llmOutput: JSON.stringify({ error: err?.message || "NFT lookup failed." }),
+    };
+  }
+}
+
+/**
+ * 4. Resolve any other `.base.eth` Basename directly on Base L2Resolver.
+ */
+export async function runLookupBasename(
+  args: Record<string, any>
+): Promise<ToolExecutionResult> {
+  const raw = String(args.name || "").trim().toLowerCase();
+  if (!raw) {
+    return {
+      ok: false,
+      traceSummary: "Missing Basename",
+      llmOutput: JSON.stringify({ error: "Provide a Basename such as jesse.base.eth." }),
+    };
+  }
+
+  let domainName: string;
+  try {
+    domainName = raw.includes(".")
+      ? normalize(raw)
+      : normalize(`${raw}.${MAIN_TLD}`);
+  } catch {
+    return {
+      ok: false,
+      traceSummary: "Invalid Basename",
+      llmOutput: JSON.stringify({ error: "Invalid ENS/Basename format." }),
+    };
+  }
+
+  const resolver = main_addresses.PublicResolver as `0x${string}`;
+  const [ownership, customSocialsRaw, linksRaw, ...baseTexts] = await Promise.all([
+    getBasenameOwnership(domainName).catch(() => null),
+    getBasenameText(domainName, "xyz.basetree.socials", resolver),
+    getBasenameText(domainName, "xyz.basetree.links", resolver),
+    ...DEFAULT_RECORDS.map((k) => getBasenameText(domainName, k, resolver)),
+  ]);
+
+  const recordMap: Record<string, string> = {};
+  DEFAULT_RECORDS.forEach((k, idx) => {
+    if (baseTexts[idx]) recordMap[k] = baseTexts[idx]!;
+  });
+
+  const socialKeys = customSocialsRaw
+    ? customSocialsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+    : DEFAULT_SOCIAL_RECORDS;
+  const socialValues = await Promise.all(
+    socialKeys.map(async (k) => ({
+      key: k,
+      value: await getBasenameText(domainName, k, resolver),
+    }))
+  );
+  const socials: Record<string, string> = {};
+  for (const s of socialValues) {
+    if (s.value) socials[getSocialTitle(s.key) || s.key] = s.value;
+  }
+
+  let linksCount = 0;
+  if (linksRaw) {
+    try {
+      const parsed = JSON.parse(linksRaw);
+      if (Array.isArray(parsed)) linksCount = parsed.length;
+    } catch {
+      linksCount = linksRaw.startsWith("ipfs://") ? 1 : 0;
+    }
+  }
+
+  const avatar = recordMap.avatar ? ipfsCheckedUrl(recordMap.avatar) : "";
+
+  return {
+    ok: true,
+    traceSummary: `Resolved ${domainName} on Base`,
+    llmOutput: wrapUntrustedData(
+      `basename:${domainName}`,
+      JSON.stringify({
+        name: domainName,
+        profileUrl: `${SITE_URL}${domainName}`,
+        display: recordMap.display || "",
+        location: recordMap.location || "",
+        bio: recordMap.description || "",
+        skills: recordMap.keywords || "",
+        url: recordMap.url || "",
+        resolvedAddress: ownership?.resolvedAddress || null,
+        owner: ownership?.registryOwner || ownership?.nftOwner || null,
+        socials,
+      })
+    ),
+    card: {
+      kind: "basename",
+      name: domainName,
+      display: recordMap.display || domainName.replace(/\.base\.eth$/i, ""),
+      bio: recordMap.description || "",
+      avatar,
+      resolvedAddress: ownership?.resolvedAddress || null,
+      owner: ownership?.registryOwner || ownership?.nftOwner || null,
+      socialsCount: Object.keys(socials).length,
+      linksCount,
+    },
+  };
+}
+
+/**
+ * 5. On-chain wallet score / activity summary (Base + Ethereum).
+ */
+export async function runQueryOnChainScore(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const address = resolveTargetAddress(args.address, profile);
+  if (!address) {
+    return {
+      ok: false,
+      traceSummary: "No wallet address found",
+      llmOutput: JSON.stringify({ error: "No EVM address resolved." }),
+    };
+  }
+
+  const apiKey =
+    process.env.BASESCAN_API_KEY ||
+    process.env.ETHERSCAN_API_KEY ||
+    process.env.NEXT_PUBLIC_BASESCAN_API_KEY ||
+    process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ||
+    "";
+
+  if (!apiKey) {
+    return {
+      ok: false,
+      traceSummary: "Explorer API key missing",
+      llmOutput: JSON.stringify({ error: "BASESCAN_API_KEY not configured." }),
+    };
+  }
+
+  const fetchCount = async (chainId: string) => {
+    const url = `https://api.etherscan.io/v2/api?chainid=${chainId}&module=account&action=txlist&address=${address}&page=1&offset=100&sort=asc&apikey=${encodeURIComponent(
+      apiKey
+    )}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const data = await res.json();
+    const list = Array.isArray(data?.result) ? data.result : [];
+    const firstTs = list[0]?.timeStamp ? Number(list[0].timeStamp) : null;
+    return { txCountSampled: list.length, firstTxDate: firstTs ? new Date(firstTs * 1000).toISOString().slice(0, 10) : null };
+  };
+
+  const [baseStats, ethStats] = await Promise.all([
+    fetchCount("8453").catch(() => ({ txCountSampled: 0, firstTxDate: null })),
+    fetchCount("1").catch(() => ({ txCountSampled: 0, firstTxDate: null })),
+  ]);
+
+  return {
+    ok: true,
+    traceSummary: `Computed on-chain footprint (${baseStats.txCountSampled}+ Base txs)`,
+    llmOutput: JSON.stringify({
+      address,
+      base: baseStats,
+      ethereum: ethStats,
+    }),
+  };
+}
+
+function decodeDuckDuckGoHref(rawHref: string): string | null {
+  try {
+    const trimmed = rawHref.trim();
+    if (!trimmed) return null;
+    if (trimmed.includes("uddg=")) {
+      const full = trimmed.startsWith("//") ? `https:${trimmed}` : trimmed;
+      const parsed = new URL(full);
+      const target = parsed.searchParams.get("uddg");
+      if (target && /^https?:\/\//i.test(target)) return target;
+    }
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function searchDuckDuckGoWithImpit(
+  query: string
+): Promise<{ results: Array<{ title: string; url: string; snippet: string }> }> {
+  const { Impit } = await import("impit");
+  const impit = new Impit({ browser: "chrome", timeout: 9000 });
+  const res = await impit.fetch(
+    `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
+    {
+      headers: {
+        "Accept-Language": "en-US,en;q=0.9",
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+      },
+    }
+  );
+  if (res.status !== 200) {
+    throw new Error(`DuckDuckGo HTTP ${res.status}`);
+  }
+  const html = await res.text();
+  const $ = cheerio.load(html);
+  const results: Array<{ title: string; url: string; snippet: string }> = [];
+  const seen = new Set<string>();
+
+  $(".result").each((_, el) => {
+    if (results.length >= 8) return;
+    const anchor = $(el).find(".result__a");
+    const title = anchor.text().trim();
+    const rawHref = anchor.attr("href") || "";
+    const url = decodeDuckDuckGoHref(rawHref);
+    const snippet = $(el).find(".result__snippet").text().replace(/\s+/g, " ").trim();
+    if (title && url && !seen.has(url)) {
+      seen.add(url);
+      results.push({ title, url, snippet });
+    }
+  });
+
+  return { results };
+}
+
+/**
+ * 6. Live Web Search:
+ *    - Primary: DuckDuckGo live web search via `impit` Chrome TLS (works reliably
+ *      with zero paid search quota limits and returns clean cited URLs & snippets).
+ *    - Optional boost: Gemini Google Search grounding when available (non-429).
+ */
+export async function runWebSearch(
+  args: Record<string, any>
+): Promise<ToolExecutionResult> {
+  const query = String(args.query || "").trim();
+  if (!query) {
+    return {
+      ok: false,
+      traceSummary: "Empty search query",
+      llmOutput: JSON.stringify({ error: "Search query is required." }),
+    };
+  }
+
+  // Tier 1: Live DuckDuckGo HTML search via impit (fast, free, never hits Gemini grounding 429)
+  try {
+    const { results } = await searchDuckDuckGoWithImpit(query);
+    if (results.length > 0) {
+      const citations: WebCitation[] = results.slice(0, 6).map((r) => ({
+        title: r.title.slice(0, 70),
+        url: r.url,
+      }));
+      return {
+        ok: true,
+        traceSummary: `Searched web · ${citations.length} source${citations.length === 1 ? "" : "s"}`,
+        llmOutput: wrapUntrustedData(
+          `web_search:${query}`,
+          JSON.stringify({
+            query,
+            results: results.slice(0, 6),
+          })
+        ),
+        citations,
+      };
+    }
+  } catch (ddgErr) {
+    console.warn("[basetree:web_search] DuckDuckGo leg failed, trying Gemini grounding:", ddgErr);
+  }
+
+  // Tier 2: Gemini native Google Search grounding fallback (works on paid/Vertex keys)
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  try {
+    const result = await withGeminiKeyFailover(model, async (apiKey) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Search the web and summarize the most factual, up-to-date findings for: "${query}". Include concrete dates, names, and links where available. Keep it concise (max 250 words).`,
+                },
+              ],
+            },
+          ],
+          tools: [{ googleSearch: {} }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 500,
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw createApiHttpError(
+          `Gemini web search HTTP ${res.status}: ${text.slice(0, 200)}`,
+          res.status,
+          res.headers.get("retry-after")
+        );
+      }
+
+      return res.json();
+    });
+
+    const candidate = result?.candidates?.[0];
+    const answerText = (candidate?.content?.parts || [])
+      .map((p: any) => p?.text || "")
+      .join("")
+      .trim();
+
+    const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+    const citations: WebCitation[] = [];
+    const seenUrls = new Set<string>();
+    for (const chunk of chunks) {
+      const uri = chunk?.web?.uri;
+      const title = chunk?.web?.title;
+      if (typeof uri === "string" && uri.startsWith("https://") && !seenUrls.has(uri)) {
+        seenUrls.add(uri);
+        citations.push({
+          title: typeof title === "string" && title.trim() ? title.trim() : new URL(uri).hostname,
+          url: uri,
+        });
+      }
+      if (citations.length >= 6) break;
+    }
+
+    return {
+      ok: true,
+      traceSummary: `Searched web · ${citations.length} source${citations.length === 1 ? "" : "s"}`,
+      llmOutput: wrapUntrustedData(
+        `web_search:${query}`,
+        JSON.stringify({
+          query,
+          summary: answerText || "No clear findings returned.",
+          sources: citations,
+        })
+      ),
+      citations,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: "Web search unavailable",
+      llmOutput: JSON.stringify({
+        error: err?.message || "Web search failed.",
+      }),
+    };
+  }
+}
+
+/**
+ * 7. SSRF-guarded reader for URLs listed on the Basename's profile.
+ */
+export async function runReadProfileLink(
+  args: Record<string, any>
+): Promise<ToolExecutionResult> {
+  const rawUrl = String(args.url || "").trim();
+  const check = validateSafePublicUrl(rawUrl);
+  if (!check.ok || !check.url) {
+    return {
+      ok: false,
+      traceSummary: "Blocked unsafe URL",
+      llmOutput: JSON.stringify({ error: check.error || "Invalid URL" }),
+    };
+  }
+
+  try {
+    const res = await axios.get(check.url.toString(), {
+      timeout: 6000,
+      maxContentLength: 250_000,
+      responseType: "text",
+      headers: {
+        "User-Agent": `BaseTreeAgent/1.0 (+${SITE_URL})`,
+        Accept: "text/html,application/json,text/plain;q=0.9",
+      },
+    });
+    const rawBody = typeof res.data === "string" ? res.data : JSON.stringify(res.data);
+    let extracted = rawBody;
+    if (String(res.headers["content-type"] || "").includes("text/html")) {
+      const $ = cheerio.load(rawBody);
+      $("script, style, noscript, svg").remove();
+      const title = $("title").text().trim();
+      const metaDesc = $('meta[name="description"]').attr("content") || "";
+      const bodyText = $("body").text().replace(/\s+/g, " ").trim().slice(0, 3500);
+      extracted = `Title: ${title}\nDescription: ${metaDesc}\nContent: ${bodyText}`;
+    } else {
+      extracted = rawBody.slice(0, 3500);
+    }
+
+    return {
+      ok: true,
+      traceSummary: `Read ${check.url.hostname}`,
+      llmOutput: wrapUntrustedData(`profile_link:${check.url.hostname}`, extracted),
+      citations: [{ title: check.url.hostname, url: check.url.toString() }],
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: `Could not read ${check.url.hostname}`,
+      llmOutput: JSON.stringify({ error: err?.message || "Failed to fetch URL." }),
+    };
+  }
+}
+
+/**
+ * 8. Client-action tool: Prepare a pre-filled multichain USDC/ETH payment card inline in chat.
+ */
+export async function runPreparePayment(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const evmRecipient =
+    profile.wallets?.evm || profile.resolvedAddress || profile.registryOwner || "";
+  const solanaRecipient = profile.wallets?.solana || "";
+  const bitcoinRecipient = profile.wallets?.bitcoin || "";
+
+  const chainKey = normalizeChainKey(args.chain || "base");
+  const requestedToken = String(
+    args.token || (chainKey === "bitcoin" ? "BTC" : "USDC")
+  ).trim();
+
+  if (chainKey === "solana" && !solanaRecipient) {
+    return {
+      ok: false,
+      traceSummary: "No Solana wallet configured",
+      llmOutput: JSON.stringify({
+        error: `${profile.domainName} has not added a Solana receiving wallet yet. Suggest paying on Base or another EVM chain instead.`,
+      }),
+    };
+  }
+
+  if (chainKey === "bitcoin" && !bitcoinRecipient) {
+    return {
+      ok: false,
+      traceSummary: "No Bitcoin wallet configured",
+      llmOutput: JSON.stringify({
+        error: `${profile.domainName} has not added a Bitcoin receiving wallet yet. Suggest paying on Base or another EVM chain instead.`,
+      }),
+    };
+  }
+
+  if (
+    chainKey !== "solana" &&
+    chainKey !== "bitcoin" &&
+    (!evmRecipient || !isAddress(evmRecipient))
+  ) {
+    return {
+      ok: false,
+      traceSummary: "No payout wallet configured",
+      llmOutput: JSON.stringify({
+        error: `${profile.domainName} has no resolved EVM address on Base.`,
+      }),
+    };
+  }
+
+  const resolvedTok = await resolveToken(chainKey, requestedToken);
+  if (!resolvedTok) {
+    return {
+      ok: false,
+      traceSummary: `Token "${requestedToken}" not found on ${chainKey}`,
+      llmOutput: JSON.stringify({
+        error: `Could not find token "${requestedToken}" on ${chainKey}. Ask the user for the contract address or suggest USDC.`,
+      }),
+    };
+  }
+
+  const matchedEvmChain = getPaymentChainByKey(chainKey);
+  const amountNum = Number(args.amount);
+  const defaultAmt =
+    chainKey === "bitcoin"
+      ? "0.001"
+      : chainKey === "solana" && resolvedTok.isNative
+      ? "0.5"
+      : resolvedTok.symbol.toUpperCase() === "USDC" ||
+        resolvedTok.symbol.toUpperCase() === "USDT" ||
+        resolvedTok.symbol.toUpperCase() === "DAI"
+      ? "10"
+      : "0.01";
+  const amount =
+    Number.isFinite(amountNum) && amountNum > 0
+      ? String(amountNum)
+      : defaultAmt;
+
+  const memo =
+    typeof args.memo === "string" ? args.memo.trim().slice(0, 140) : undefined;
+  const networkLabel =
+    chainKey === "solana"
+      ? "Solana"
+      : chainKey === "bitcoin"
+      ? "Bitcoin"
+      : matchedEvmChain?.name || "Base";
+
+  return {
+    ok: true,
+    traceSummary: `Prepared ${amount} ${resolvedTok.symbol} checkout on ${networkLabel}`,
+    llmOutput: JSON.stringify({
+      status: "payment_card_rendered_in_chat",
+      recipient:
+        chainKey === "solana"
+          ? solanaRecipient
+          : chainKey === "bitcoin"
+          ? bitcoinRecipient
+          : evmRecipient,
+      chain: networkLabel,
+      token: resolvedTok.symbol,
+      tokenAddress: resolvedTok.isNative ? "native" : resolvedTok.address,
+      tokenDecimals: resolvedTok.decimals,
+      amount,
+      note: "An interactive multichain checkout card pre-selected to this exact token and chain is now visible in chat. Tell the user they can verify the token contract and confirm directly below.",
+    }),
+    card: {
+      kind: "payment",
+      recipient: evmRecipient,
+      recipientSolana: solanaRecipient || undefined,
+      recipientBitcoin: bitcoinRecipient || undefined,
+      recipientLabel: profile.domainName,
+      chainId: matchedEvmChain?.id,
+      chainKey,
+      token: resolvedTok.symbol,
+      tokenAddress: resolvedTok.address,
+      tokenDecimals: resolvedTok.decimals,
+      tokenIsNative: resolvedTok.isNative,
+      amount,
+      memo,
+    },
+  };
+}
+
+/**
+ * 9. Client-action tool: Render the Basename's links & socials cleanly as an inline block card.
+ */
+export async function runShowProfileBlocks(
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const seenUrls = new Set<string>();
+  const links = profile.links
+    .filter((l) => l && (l.title || l.url))
+    .map((l) => {
+      const rawUrl = typeof l.url === "string" ? l.url.trim() : "";
+      const safeUrl = rawUrl
+        ? /^https?:\/\//i.test(rawUrl)
+          ? rawUrl
+          : rawUrl.includes(".")
+          ? `https://${rawUrl}`
+          : undefined
+        : undefined;
+      return {
+        title: (l.title || l.type || "Link").trim(),
+        url: safeUrl,
+        type: l.type || "link",
+      };
+    })
+    .filter((l) => {
+      const key = `${l.title.toLowerCase()}|${l.url || ""}`;
+      if (seenUrls.has(key)) return false;
+      seenUrls.add(key);
+      return true;
+    })
+    .slice(0, 12);
+
+  const socials = Object.entries(profile.socials)
+    .filter(([, val]) => Boolean(val && String(val).trim()))
+    .map(([key, val]) => {
+      const platform = getSocialTitle(key) || key;
+      const url = buildSocialProfileUrl(key, val);
+      return {
+        key,
+        platform,
+        value: formatSocialDisplayValue(val),
+        url,
+      };
+    });
+
+  return {
+    ok: true,
+    traceSummary: `Loaded ${links.length} block${links.length === 1 ? "" : "s"} & ${socials.length} social${socials.length === 1 ? "" : "s"}`,
+    llmOutput: JSON.stringify({
+      status: "profile_blocks_card_rendered",
+      linksCount: links.length,
+      socialsCount: socials.length,
+    }),
+    card: {
+      kind: "links",
+      domain: profile.domainName,
+      links,
+      socials,
+    },
+  };
+}
