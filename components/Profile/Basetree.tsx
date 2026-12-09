@@ -54,7 +54,6 @@ import { RiExternalLinkLine, RiLinksLine } from "react-icons/ri";
 import { FaCircle } from "react-icons/fa";
 import { useRouter } from "next/router";
 import { EmbedSDK } from "@pushprotocol/uiembed";
-import { useActiveAccount, useActiveWallet } from "thirdweb/react";
 import ProfileInfo from "./ProfileInfo";
 import Skills from "./Skills";
 import BuilderScore from "./BuilderScore";

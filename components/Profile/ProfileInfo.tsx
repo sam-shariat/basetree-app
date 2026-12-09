@@ -1,39 +1,29 @@
 import {
-  Button,
-  useColorMode,
-  Text,
-  Link as ChakraLink,
   Flex,
-  useMediaQuery,
   Box,
   Heading,
   Stack,
   Tooltip,
   IconButton,
   Center,
+  Text,
 } from "@chakra-ui/react";
 import {
   avatarAtom,
   avatarShapeAtom,
   avatarSizeAtom,
-  buttonBgColorAtom,
   fontAtom,
   headerColorAtom,
   headerModeAtom,
   lightModeAtom,
   nameAtom,
   passportAtom,
-  roundAtom,
   showDomainAtom,
   subtitleAtom,
   titleAtom,
-  variantAtom,
 } from "core/atoms";
-import { getColor, getColorSchemeName, withHttps } from "core/utils";
-import { AVAILABLE_LINKS } from "core/utils/constants";
 import { useAtomValue } from "jotai";
-import { Styles, TalentPassport } from "types";
-import AnimateOnScroll from "../animate/AnimateOnScroll";
+import { TalentPassport } from "types";
 import Avatar from "./Avatar";
 import { LinkIcon } from "../logos";
 
@@ -52,6 +42,7 @@ interface Props {
   _styles?: any;
   _passport?: any;
 }
+
 export default function ProfileInfo({
   _title,
   _subtitle,
@@ -67,110 +58,92 @@ export default function ProfileInfo({
   _styles,
   _passport,
 }: Props) {
-  const { colorMode } = useColorMode();
-  const headerMode =
-    _headerMode ?? _styles ? _styles?.headerMode : useAtomValue(headerModeAtom);
-  const headerColor =
-    _headerColor ?? _styles
-      ? _styles?.headerColor
-      : useAtomValue(headerColorAtom);
-  const avatar = _avatar ?? useAtomValue(avatarAtom);
-  const title = _title ?? useAtomValue(titleAtom);
-  const subtitle = _subtitle ?? useAtomValue(subtitleAtom);
-  const username = _username ?? useAtomValue(nameAtom);
-  const passport: TalentPassport = _passport ?? useAtomValue(passportAtom);
-  const showDomain =
-    _showDomain ?? _styles ? _styles?.showDomain : useAtomValue(showDomainAtom);
-  const avatarShape =
-    _avatarShape ?? _styles
-      ? _styles?.avatarShape
-      : useAtomValue(avatarShapeAtom);
-  const avatarSize =
-    _avatarSize ?? _styles ? _styles?.avatarSize : useAtomValue(avatarSizeAtom);
-  const lightMode =
-    _lightMode ?? _styles ? _styles?.lightMode : useAtomValue(lightModeAtom);
-  const font = _font ?? _styles ? _styles?.font : useAtomValue(fontAtom);
-  const [notMobile] = useMediaQuery("(min-width: 992px)");
-  const [notMobileH] = useMediaQuery("(min-height: 896px)");
-  const [desktop] = useMediaQuery("(min-width: 1280px)");
+  const atomHeaderMode = useAtomValue(headerModeAtom);
+  const atomHeaderColor = useAtomValue(headerColorAtom);
+  const atomAvatar = useAtomValue(avatarAtom);
+  const atomTitle = useAtomValue(titleAtom);
+  const atomSubtitle = useAtomValue(subtitleAtom);
+  const atomUsername = useAtomValue(nameAtom);
+  const atomPassport = useAtomValue(passportAtom);
+  const atomShowDomain = useAtomValue(showDomainAtom);
+  const atomAvatarShape = useAtomValue(avatarShapeAtom);
+  const atomAvatarSize = useAtomValue(avatarSizeAtom);
+  const atomLightMode = useAtomValue(lightModeAtom);
+  const atomFont = useAtomValue(fontAtom);
+
+  const headerMode = _headerMode ?? _styles?.headerMode ?? atomHeaderMode;
+  const headerColor = _headerColor ?? _styles?.headerColor ?? atomHeaderColor;
+  const avatar = _avatar ?? atomAvatar ?? "";
+  const title = _title ?? atomTitle ?? "";
+  const subtitle = _subtitle ?? atomSubtitle ?? "";
+  const username = _username ?? atomUsername ?? "";
+  const passport: TalentPassport | null = _passport ?? atomPassport ?? null;
+  const showDomain = _showDomain ?? _styles?.showDomain ?? atomShowDomain;
+  const avatarShape = _avatarShape ?? _styles?.avatarShape ?? atomAvatarShape;
+  const avatarSize = _avatarSize ?? _styles?.avatarSize ?? atomAvatarSize;
+  const lightMode = _lightMode ?? _styles?.lightMode ?? atomLightMode;
+  const font = _font ?? _styles?.font ?? atomFont;
+
+  const avatarDim =
+    avatarSize === "sm" ? "80px" : avatarSize === "md" ? "132px" : "180px";
+  const resolvedAvatar =
+    avatar !== "" ? avatar : passport?.passport_profile?.image_url || "";
+  const resolvedTitle =
+    title !== "" ? title : passport?.passport_profile?.display_name || "";
+  const resolvedSubtitle =
+    subtitle !== "" ? subtitle : passport?.passport_profile?.location || "";
 
   return (
     <Flex
       gap={4}
-      align={"center"}
-      justify={"center"}
-      w={"100%"}
+      align="center"
+      justify="center"
+      w="100%"
       flexDir={headerMode ? "row" : "column"}
       bg={headerColor}
-      rounded={"2xl"}
-      mt={4}
-      py={headerMode ? 2 : 4}
+      rounded="2xl"
+      mt={2}
+      px={4}
+      py={headerMode ? 3 : 5}
     >
-      <AnimateOnScroll
-        delay={0.3}
-        x={-200}
-        y={0}
-        styles={{ overflow: "visible" }}
-      >
-        <Box
-          maxW={
-            avatarSize === "sm"
-              ? "80px"
-              : avatarSize === "md"
-              ? "140px"
-              : "200px"
-          }
-        >
-          <Avatar
-            url={avatar !== '' ? avatar : passport ? passport.passport_profile.image_url : ''}
-            key={`avatar-${avatar.slice(-20)}`}
-            maxH={
-              avatarSize === "sm"
-                ? "80px"
-                : avatarSize === "md"
-                ? "140px"
-                : "200px"
-            }
-            alt={username + "avatar image"}
-            shape={avatarShape}
-            shadow="none"
-            noanimate
-          />
-        </Box>
-      </AnimateOnScroll>
+      <Box maxW={avatarDim}>
+        <Avatar
+          url={resolvedAvatar}
+          key={`avatar-${resolvedAvatar.slice(-24)}`}
+          maxH={avatarDim}
+          alt={`${username || "BaseTree"} avatar image`}
+          shape={avatarShape}
+          shadow="none"
+          noanimate
+        />
+      </Box>
 
       <Stack
         textAlign={headerMode ? "left" : "center"}
-        w={headerMode ? "auto" : "auto"}
-        gap={headerMode ? 1 : 3}
+        gap={headerMode ? 1 : 2}
         pb={1}
       >
-        <AnimateOnScroll
-          delay={0.6}
-          x={notMobile ? 200 : 0}
-          y={notMobile ? 0 : 50}
-          styles={{ overflow: "visible", width: "100%" }}
-        >
-          <Center gap={2} justifyContent={headerMode ? 'start' : 'center'}>
+        {resolvedTitle && (
+          <Center gap={2} justifyContent={headerMode ? "start" : "center"}>
             <Heading
               fontWeight="bold"
               fontSize={headerMode ? "2xl" : "3xl"}
               fontFamily={font}
             >
-              {title !== '' ? title : passport ? passport.passport_profile.display_name : ''}
+              {resolvedTitle}
             </Heading>
-            {title.length > 0 && passport && (
+            {passport && (
               <Tooltip
                 borderRadius={4}
                 label={
                   <Text p={2}>
-                    {passport && passport.verified
-                      ? "This user has at least one proof of humanity credential"
-                      : "This user does NOT have any proof of humanity credential"}
+                    {passport.verified
+                      ? "Verified builder credential"
+                      : "Unverified credential"}
                   </Text>
                 }
                 color="white"
-                bgColor={"black"}
+                bgColor="black"
                 fontFamily={font}
                 placement="top"
                 hasArrow
@@ -178,78 +151,43 @@ export default function ProfileInfo({
                 <IconButton
                   variant="outline"
                   border={0}
-                  aria-label={"verified-icon"}
+                  aria-label="verified-icon"
                   key={"is-verified-icon-" + (lightMode ? "light" : "dark")}
                 >
                   <LinkIcon
                     type={
-                      passport && passport.verified ? "RiVerifiedBadgeFill" : "RiErrorWarningFill"
+                      passport.verified
+                        ? "RiVerifiedBadgeFill"
+                        : "RiErrorWarningFill"
                     }
                   />
                 </IconButton>
               </Tooltip>
             )}
           </Center>
-        </AnimateOnScroll>
-        <AnimateOnScroll
-          delay={0.8}
-          x={notMobile ? 200 : 0}
-          y={notMobile ? 0 : 50}
-          styles={{ overflow: "visible", width: "100%" }}
-        >
-          <Heading fontWeight="normal" fontSize="xl" fontFamily={font} my={1}>
-            {subtitle !== '' ? subtitle : passport ? passport.passport_profile.location : ''}
+        )}
+
+        {resolvedSubtitle && (
+          <Heading fontWeight="normal" fontSize="lg" fontFamily={font} opacity={0.85}>
+            {resolvedSubtitle}
           </Heading>
-        </AnimateOnScroll>
-        {showDomain && (
-          <AnimateOnScroll
-            delay={1}
-            x={notMobile ? 200 : 0}
-            y={notMobile ? 0 : 50}
-            styles={{ overflow: "visible", width: "100%" }}
-          >
-            <Center gap={2} justifyContent={headerMode ? 'start' : 'center'}>
-              <Heading
-                fontWeight="bold"
-                fontSize="lg"
-                fontFamily={font}
-                opacity={0.7}
-                my={1}
-              >
-                {username.replace(".bst", "")}
-              </Heading>
-              {title.length === 0 && (
-                <Tooltip
-                  borderRadius={4}
-                  label={
-                    <Text p={2}>
-                      {passport && passport.verified
-                        ? "This user has at least one proof of humanity credential."
-                        : "This user does NOT have any proof of humanity credential."}
-                    </Text>
-                  }
-                  color="white"
-                  bgColor={"black"}
-                  fontFamily={font}
-                  placement="top"
-                  hasArrow
-                >
-                  <IconButton
-                    variant="outline"
-                    border={0}
-                    aria-label={"verified-icon"}
-                    key={"is-verified-icon-" + (lightMode ? "light" : "dark")}
-                  >
-                    <LinkIcon
-                      type={
-                        passport && passport.verified ? "RiVerifiedBadgeFill" : "RiErrorWarningFill"
-                      }
-                    />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </Center>
-          </AnimateOnScroll>
+        )}
+
+        {showDomain && username && (
+          <Center gap={2} justifyContent={headerMode ? "start" : "center"}>
+            <Text
+              fontWeight="600"
+              fontSize="sm"
+              fontFamily="mono"
+              opacity={0.72}
+              px={2.5}
+              py={0.5}
+              rounded="full"
+              bg={lightMode ? "blackAlpha.100" : "whiteAlpha.100"}
+            >
+              {username.replace(".bst", "")}
+            </Text>
+          </Center>
         )}
       </Stack>
     </Flex>

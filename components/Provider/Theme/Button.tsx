@@ -157,8 +157,80 @@ const border2Variant = defineStyle((props) => {
   };
 });
 
+const softVariant = defineStyle((props) => {
+  const { colorScheme: c } = props;
+  const isNeutral = c === "light" || c === "dark" || c === "gray";
+  return {
+    bg: isNeutral ? "rgba(255, 255, 255, 0.08)" : `${c}.500`,
+    bgGradient: undefined,
+    fontWeight: "600",
+    color: c === "light" ? "white" : isNeutral ? "white" : "white",
+    border: "1px solid",
+    borderColor: isNeutral ? "rgba(255, 255, 255, 0.14)" : `${c}.400`,
+    boxShadow: "none",
+    transition: "background 0.15s ease, border-color 0.15s ease, transform 0.15s ease",
+    _light: {
+      bg: c === "dark" ? "rgba(15, 23, 42, 0.08)" : isNeutral ? "rgba(15, 23, 42, 0.06)" : `${c}.50`,
+      color: isNeutral ? "gray.900" : `${c}.700`,
+      borderColor: isNeutral ? "rgba(15, 23, 42, 0.12)" : `${c}.200`,
+    },
+    _dark: {
+      bg: c === "light" ? "rgba(255, 255, 255, 0.12)" : isNeutral ? "rgba(255, 255, 255, 0.07)" : `${c}.900`,
+      color: isNeutral ? "white" : `${c}.200`,
+      borderColor: isNeutral ? "rgba(255, 255, 255, 0.16)" : `${c}.700`,
+    },
+    _hover: {
+      transform: "translateY(-1px)",
+      bg: isNeutral ? "rgba(255, 255, 255, 0.14)" : `${c}.600`,
+      _light: {
+        bg: isNeutral ? "rgba(15, 23, 42, 0.1)" : `${c}.100`,
+      },
+      _dark: {
+        bg: isNeutral ? "rgba(255, 255, 255, 0.14)" : `${c}.800`,
+      },
+    },
+  };
+});
+
+const glassVariant = defineStyle((props) => {
+  const { colorScheme: c } = props;
+  return {
+    bg: c === "light" ? "rgba(255, 255, 255, 0.16)" : "rgba(16, 21, 30, 0.56)",
+    backdropFilter: "blur(14px)",
+    fontWeight: "600",
+    color: "white",
+    border: "1px solid rgba(255, 255, 255, 0.22)",
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
+    transition: "all 0.15s ease",
+    _hover: {
+      bg: c === "light" ? "rgba(255, 255, 255, 0.24)" : "rgba(16, 21, 30, 0.74)",
+      borderColor: "rgba(255, 255, 255, 0.36)",
+      transform: "translateY(-1px)",
+    },
+  };
+});
+
+const minimalVariant = defineStyle((props) => {
+  const { colorScheme: c } = props;
+  return {
+    bg: "transparent",
+    fontWeight: "600",
+    border: "1px solid",
+    borderColor: c === "light" ? "rgba(255, 255, 255, 0.22)" : c === "dark" ? "rgba(15, 23, 42, 0.2)" : `${c}.400`,
+    boxShadow: "none",
+    transition: "all 0.15s ease",
+    _hover: {
+      bg: c === "light" ? "rgba(255, 255, 255, 0.08)" : "rgba(255, 255, 255, 0.06)",
+      borderColor: c === "light" ? "rgba(255, 255, 255, 0.45)" : `${c}.300`,
+    },
+  };
+});
+
 export const buttonTheme = defineStyleConfig({
   variants: {
+    soft: softVariant,
+    glass: glassVariant,
+    minimal: minimalVariant,
     pop: popVariant,
     border: borderVariant,
     border2: border2Variant,

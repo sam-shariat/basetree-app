@@ -3,8 +3,9 @@ import { Image, ImageProps } from '@chakra-ui/react';
 import { motion, MotionProps } from 'framer-motion';
 import { ipfsCheckedUrl } from 'core/utils';
 
-//@ts-ignore
-const ImageMotion = motion<MotionProps | ImageProps>(Image as ComponentType);
+const ImageMotion: any = motion.create
+  ? motion.create(Image as any)
+  : motion(Image as any);
 interface Props {
   url: string;
   nft?: any;
@@ -31,8 +32,7 @@ const Avatar = ({
   className,
   onError
 }: Props) => {
-
-  const [avatarUrl, setAvatarUrl] = useState<string>(ipfsCheckedUrl(url));
+  const avatarUrl = ipfsCheckedUrl(url);
 
 
   return (

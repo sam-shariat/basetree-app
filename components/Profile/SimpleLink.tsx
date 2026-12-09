@@ -1,12 +1,12 @@
+import { Button, Text, Link as ChakraLink, Box } from "@chakra-ui/react";
 import {
-  Button,
-  useColorMode,
-  Text,
-  Link as ChakraLink,
-} from "@chakra-ui/react";
-import { buttonBgColorAtom, fontAtom, lightModeAtom, roundAtom, variantAtom } from "core/atoms";
+  buttonBgColorAtom,
+  fontAtom,
+  lightModeAtom,
+  roundAtom,
+  variantAtom,
+} from "core/atoms";
 import { getColor, getColorSchemeName, withHttps } from "core/utils";
-import { AVAILABLE_LINKS } from "core/utils/constants";
 import { useAtomValue } from "jotai";
 import { Styles } from "types";
 import { LinkIcon } from "../logos";
@@ -20,21 +20,34 @@ interface Props {
   onClick?: any;
 }
 
-export default function SimpleLink({ title, icon, url, styles, type, onClick }: Props) {
-  const { colorMode } = useColorMode();
-  const reg = AVAILABLE_LINKS.find((e) => e.type === type)?.reg ?? "";
-  const round = styles?.round ?? useAtomValue(roundAtom);
-  const variant = styles?.variant ?? useAtomValue(variantAtom);
-  const font = styles?.font ?? useAtomValue(fontAtom);
-  const buttonBg = styles?.bg ?? useAtomValue(buttonBgColorAtom);
+export default function SimpleLink({
+  title,
+  icon,
+  url,
+  styles,
+  onClick,
+}: Props) {
+  const atomRound = useAtomValue(roundAtom);
+  const atomVariant = useAtomValue(variantAtom);
+  const atomFont = useAtomValue(fontAtom);
+  const atomButtonBg = useAtomValue(buttonBgColorAtom);
   const lightMode = useAtomValue(lightModeAtom);
+
+  const round = styles?.round ?? atomRound;
+  const variant = styles?.variant ?? atomVariant;
+  const font = styles?.font ?? atomFont;
+  const buttonBg = styles?.bg ?? atomButtonBg;
+  const scheme = getColorSchemeName(buttonBg);
+  const resolvedColor = getColor(variant, scheme, lightMode);
 
   return (
     <ChakraLink
-      width={"100%"}
+      width="100%"
       href={onClick ? undefined : withHttps(url)}
-      onClick={onClick ? () => onClick() : () => console.log("clicked")}
+      onClick={onClick ? () => onClick() : undefined}
       target={onClick ? "_self" : "_blank"}
+      rel={onClick ? undefined : "noopener noreferrer"}
+      _hover={{ textDecoration: "none" }}
       id={`Base-domains-${title}-link`}
     >
       <Button
@@ -43,34 +56,51 @@ export default function SimpleLink({ title, icon, url, styles, type, onClick }: 
         }
         minHeight={
           styles?.size === "lg"
-            ? "80px"
+            ? "76px"
             : styles?.size === "sm"
             ? "44px"
-            : "64px"
+            : "60px"
         }
-        paddingY={4} // Adds some padding to the button height for long text
+        paddingY={3.5}
         rounded={round}
         variant={variant}
-        colorScheme={getColorSchemeName(buttonBg)}
-        color={getColor(variant, getColorSchemeName(buttonBg), lightMode)}
-        placeContent={"center"}
-        placeItems={"center"}
+        colorScheme={scheme}
+        color={resolvedColor}
+        placeContent="center"
+        placeItems="center"
         fontFamily={font}
-        px={3}
-        width={"100%"}
+        px={4}
+        width="100%"
+        transition="transform 0.15s ease"
+        _hover={{ transform: "translateY(-1px)" }}
+        _active={{ transform: "translateY(0)" }}
       >
-        {icon}
+        {icon && (
+          <Box
+            as="span"
+            display="inline-flex"
+            alignItems="center"
+            color={resolvedColor}
+            sx={{ "& svg": { color: "currentColor" } }}
+          >
+            {icon}
+          </Box>
+        )}
         <Text
           px={2}
-          w={"100%"}
-          textAlign={"center"}
-          lineHeight={1.5}
-          whiteSpace={"normal"} // Allows text to wrap
-          wordBreak={"break-word"} // Breaks long words to prevent overflow
+          w="100%"
+          textAlign="center"
+          lineHeight={1.45}
+          whiteSpace="normal"
+          wordBreak="break-word"
         >
           {title}
         </Text>
-        {!onClick && <LinkIcon type="RiExternalLinkLine" size={22} opacity={0.5} />}
+        {!onClick && (
+          <Box as="span" display="inline-flex" opacity={0.55}>
+            <LinkIcon type="RiExternalLinkLine" size={18} color="currentColor" />
+          </Box>
+        )}
       </Button>
     </ChakraLink>
   );

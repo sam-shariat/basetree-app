@@ -6,8 +6,12 @@ interface Props {
   color?: string;
 }
 function Farcaster({ size = "26px", color = "white" }: Props) {
+  const pxSize =
+    typeof size === "number" || /^\d+$/.test(String(size))
+      ? `${size}px`
+      : size;
   return (
-    <Center width={size} height={size}>
+    <Center width={pxSize} height={pxSize} flexShrink={0}>
       <svg
         width="100%"
         height="100%"
