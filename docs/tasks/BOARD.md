@@ -1,0 +1,18 @@
+# BaseTree Task Board — Base Grant Roadmap
+
+Tracks the 5 AI-native Base Grant features + related Studio polish tasks. Execute sequentially; each task ships on its own branch/PR with automated tests, live verification, and a `docs/HANDOFF.md` update.
+
+| # | Task | Priority | Status | Grant Pillar | Spec |
+|---|---|---|---|---|---|
+| 01 | **Basename Agent Endpoints (`agent.json`, MCP, `llms.txt`) + Studio Skills & AI Tab Polish** | P0 | `planned` | Agentic Infrastructure / Open Standards | [01-basename-agent-endpoints-a2a-mcp-llms.md](./01-basename-agent-endpoints-a2a-mcp-llms.md) |
+| 02 | **`x402` Paid Agent Skills & Base USDC Micropayment Gating + Skill Pricing UX** | P0 | `planned` | `x402` Standard + Base Tx Volume + Builder Code | [02-x402-paid-agent-skills.md](./02-x402-paid-agent-skills.md) |
+| 03 | **Autonomous Cross-Token Swap-to-Pay & Inline Basename Minting in Chat** | P1 | `planned` | Base Liquidity + OnchainKit + Basename Growth | [03-autonomous-swap-pay-and-basename-mint.md](./03-autonomous-swap-pay-and-basename-mint.md) |
+| 04 | **Base Mini App (Farcaster Mini App) & Gasless Studio Saves (Coinbase Paymaster)** | P1 | `planned` | Base App Distribution + Smart Wallet UX | [04-base-mini-app-and-paymaster-gasless.md](./04-base-mini-app-and-paymaster-gasless.md) |
+| 05 | **Verified Agent-to-Agent Intros & Inbound Deal Desk** | P2 | `planned` | Real-World Builder Utility + Reputation | [05-verified-agent-intros-and-deal-desk.md](./05-verified-agent-intros-and-deal-desk.md) |
+
+## Task Execution Checklist (Per Task)
+1. Move status in this table from `planned` → `in_progress` and add sub-steps to `docs/HANDOFF.md`.
+2. Build core logic + UI + polish on related Studio/Profile sections.
+3. Add automated unit/API tests (`*.test.ts`) covering happy paths and edge/security cases.
+4. Run `npx tsc --noEmit`, run the test suite, and verify live routes/endpoints on `http://localhost:3000`.
+5. Update `docs/HANDOFF.md`, mark task `done` in this table, open a clean PR, and merge into `main`.
