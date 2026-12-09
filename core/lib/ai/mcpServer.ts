@@ -60,6 +60,7 @@ const ALLOWED_BUILTIN_MCP_TOOLS = new Set<string>([
   "query_wallet_nfts",
   "query_token_price",
   "lookup_basename",
+  "check_basename_availability",
 ]);
 
 const STATIC_PROFILE_MCP_TOOLS: McpToolSchema[] = [

@@ -1,7 +1,9 @@
 import type { BasenameAiConfig } from "../config";
 import {
+  runCheckBasenameAvailability,
   runLookupBasename,
   runPreparePayment,
+  runPrepareSwapPayment,
   runQueryOnChainScore,
   runQueryTokenPrice,
   runQueryWalletBalances,
@@ -149,6 +151,26 @@ const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
       required: ["name"],
     },
   },
+  check_basename_availability: {
+    name: "check_basename_availability",
+    authority: BUILTIN_TOOL_AUTHORITY.check_basename_availability,
+    description:
+      "Check live Base Mainnet registration availability and exact ETH/USD cost (0% BaseTree fee) for any .base.eth Basename, and render an inline Claim & Register Basename card directly in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description: "Basename label or full name to check, e.g. 'alice' or 'alice.base.eth'.",
+        },
+        years: {
+          type: "number",
+          description: "Registration duration in years (1-5). Default: 1.",
+        },
+      },
+      required: ["name"],
+    },
+  },
   query_onchain_score: {
     name: "query_onchain_score",
     authority: BUILTIN_TOOL_AUTHORITY.query_onchain_score,
@@ -224,6 +246,48 @@ const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
       },
     },
   },
+  prepare_swap_payment: {
+    name: "prepare_swap_payment",
+    authority: BUILTIN_TOOL_AUTHORITY.prepare_swap_payment,
+    description:
+      "Render an interactive Swap & Pay card powered by LI.FI when the user wants to pay this Basename using a DIFFERENT source token or chain (e.g., 'Swap ETH to pay 10 USDC on Base', 'Pay 25 USDC using DEGEN', or 'Bridge ETH from Arbitrum to pay USDC on Base'). Delivers output directly to the Basename owner in one tx.",
+    parameters: {
+      type: "object",
+      properties: {
+        fromToken: {
+          type: "string",
+          description: "Token the sender is paying with (e.g. 'ETH', 'DEGEN', 'AERO', 'cbBTC', 'USDT'). Default: ETH.",
+        },
+        fromChain: {
+          type: "string",
+          enum: ["base", "ethereum", "arbitrum", "optimism", "polygon"],
+          description: "Source EVM chain the sender holds the token on. Default: base.",
+        },
+        toToken: {
+          type: "string",
+          description: "Token delivered to the Basename owner (e.g. 'USDC', 'ETH'). Default: USDC.",
+        },
+        toChain: {
+          type: "string",
+          enum: ["base", "ethereum", "arbitrum", "optimism", "polygon"],
+          description: "Destination EVM chain for the recipient. Default: base.",
+        },
+        amount: {
+          type: "string",
+          description: "Amount (recipient target when amountMode='to', or spend amount when amountMode='from'). Default: '10'.",
+        },
+        amountMode: {
+          type: "string",
+          enum: ["to", "from"],
+          description: "'to' means pay exact recipient output (e.g. 10 USDC); 'from' means spend exact input (e.g. 0.01 ETH). Default: to.",
+        },
+        memo: {
+          type: "string",
+          description: "Optional short note or payment memo.",
+        },
+      },
+    },
+  },
   show_profile_blocks: {
     name: "show_profile_blocks",
     authority: BUILTIN_TOOL_AUTHORITY.show_profile_blocks,
@@ -243,10 +307,12 @@ export const TOOL_TRACE_LABELS: Record<string, string> = {
   query_token_price: "Checking live token price",
   query_wallet_nfts: "Fetching wallet NFTs",
   lookup_basename: "Resolving Basename on Base",
+  check_basename_availability: "Checking Basename availability & ETH price",
   query_onchain_score: "Analyzing on-chain activity",
   web_search: "Searching the web",
   read_profile_link: "Reading link",
   prepare_payment: "Preparing multichain checkout",
+  prepare_swap_payment: "Preparing Swap & Pay route",
   show_profile_blocks: "Loading profile links & socials",
 };
 
@@ -276,6 +342,7 @@ export function buildActiveToolDefinitions(
   }
   if (enabled.lookup_basename) {
     tools.push(BUILTIN_TOOL_DEFINITIONS.lookup_basename);
+    tools.push(BUILTIN_TOOL_DEFINITIONS.check_basename_availability);
   }
   if (enabled.web_search) {
     tools.push(BUILTIN_TOOL_DEFINITIONS.web_search);
@@ -285,6 +352,7 @@ export function buildActiveToolDefinitions(
   }
   if (enabled.prepare_payment) {
     tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_payment);
+    tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_swap_payment);
   }
   if (enabled.show_profile_blocks) {
     tools.push(BUILTIN_TOOL_DEFINITIONS.show_profile_blocks);
@@ -361,6 +429,9 @@ export async function executeToolSafely(
     case "lookup_basename":
       if (!enabled.lookup_basename) break;
       return runLookupBasename(args);
+    case "check_basename_availability":
+      if (!enabled.lookup_basename) break;
+      return runCheckBasenameAvailability(args);
     case "web_search":
       if (!enabled.web_search) break;
       return runWebSearch(args);
@@ -370,6 +441,9 @@ export async function executeToolSafely(
     case "prepare_payment":
       if (!enabled.prepare_payment) break;
       return runPreparePayment(args, profile);
+    case "prepare_swap_payment":
+      if (!enabled.prepare_payment) break;
+      return runPrepareSwapPayment(args, profile);
     case "show_profile_blocks":
       if (!enabled.show_profile_blocks) break;
       return runShowProfileBlocks(profile);

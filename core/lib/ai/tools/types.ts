@@ -9,10 +9,12 @@ export type BuiltinToolName =
   | "query_wallet_nfts"
   | "query_token_price"
   | "lookup_basename"
+  | "check_basename_availability"
   | "query_onchain_score"
   | "web_search"
   | "read_profile_link"
   | "prepare_payment"
+  | "prepare_swap_payment"
   | "show_profile_blocks";
 
 export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
@@ -22,10 +24,12 @@ export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
   query_wallet_nfts: "read",
   query_token_price: "read",
   lookup_basename: "read",
+  check_basename_availability: "read",
   query_onchain_score: "read",
   web_search: "read",
   read_profile_link: "read",
   prepare_payment: "client_action",
+  prepare_swap_payment: "client_action",
   show_profile_blocks: "client_action",
 };
 
@@ -200,6 +204,36 @@ export type ToolCardPayload =
       owner?: string | null;
       socialsCount: number;
       linksCount: number;
+    }
+  | {
+      kind: "swap_payment";
+      recipient: string;
+      recipientLabel?: string;
+      fromChain: string;
+      fromToken: string;
+      fromTokenAddress: string;
+      fromTokenDecimals: number;
+      fromTokenIsNative: boolean;
+      toChain: string;
+      toToken: string;
+      toTokenAddress: string;
+      toTokenDecimals: number;
+      toTokenIsNative: boolean;
+      amount: string;
+      amountMode: "to" | "from";
+      memo?: string;
+    }
+  | {
+      kind: "basename_availability";
+      label: string;
+      fullName: string;
+      available: boolean;
+      years: number;
+      durationSeconds: string;
+      priceWei: string;
+      priceEth: string;
+      priceUsd: number | null;
+      ethUsdPrice: number | null;
     };
 
 export interface ResolvedProfileSnapshot {

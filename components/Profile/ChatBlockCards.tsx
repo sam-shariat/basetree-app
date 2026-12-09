@@ -25,7 +25,9 @@ import type { ToolCardPayload } from "core/lib/ai/tools/types";
 import { truncAddress } from "core/utils";
 import { LinkIcon } from "components/logos";
 import { ChainLogo, TokenLogo } from "components/TokenLogo";
+import RegisterBasenameCard from "components/claiming/RegisterBasenameCard";
 import PaymentModalContent from "./PaymentModalContent";
+import SwapToPayPanel from "./SwapToPayPanel";
 
 interface Props {
   card: ToolCardPayload;
@@ -127,6 +129,90 @@ export default function ChatBlockCard({ card }: Props) {
             defaultTokenDecimals: card.tokenDecimals,
             defaultTokenIsNative: card.tokenIsNative,
             defaultAmount: card.amount,
+          }}
+        />
+      </Box>
+    );
+  }
+
+  if (card.kind === "swap_payment") {
+    return (
+      <Box
+        w="100%"
+        p={4}
+        rounded="14px"
+        bg="var(--bt-surface)"
+        border="1px solid var(--bt-border-strong)"
+      >
+        <Flex justify="space-between" align="center" mb={3} gap={2}>
+          <Text
+            fontFamily="mono"
+            fontSize="11px"
+            textTransform="uppercase"
+            letterSpacing="0.08em"
+            color="var(--bt-ink-muted)"
+          >
+            Swap &amp; Pay · LI.FI
+          </Text>
+          <Badge
+            px={2}
+            py={0.5}
+            rounded="full"
+            bg="rgba(0, 82, 255, 0.16)"
+            color="#78A6FF"
+            fontFamily="mono"
+            fontSize="10.5px"
+            textTransform="none"
+          >
+            {card.fromToken} → {card.toToken}
+          </Badge>
+        </Flex>
+        <SwapToPayPanel
+          compact
+          recipient={card.recipient}
+          recipientLabel={card.recipientLabel}
+          initialFromChain={card.fromChain}
+          initialFromToken={{
+            symbol: card.fromToken,
+            name: card.fromToken,
+            address: card.fromTokenAddress,
+            decimals: card.fromTokenDecimals,
+            isNative: card.fromTokenIsNative,
+          }}
+          initialToChain={card.toChain}
+          initialToToken={{
+            symbol: card.toToken,
+            name: card.toToken,
+            address: card.toTokenAddress,
+            decimals: card.toTokenDecimals,
+            isNative: card.toTokenIsNative,
+          }}
+          initialAmount={card.amount}
+          amountMode={card.amountMode}
+          memo={card.memo}
+        />
+      </Box>
+    );
+  }
+
+  if (card.kind === "basename_availability") {
+    return (
+      <Box w="100%">
+        <RegisterBasenameCard
+          compact
+          label={card.label}
+          initialData={{
+            ok: true,
+            label: card.label,
+            fullName: card.fullName,
+            available: card.available,
+            years: card.years,
+            durationSeconds: card.durationSeconds,
+            priceWei: card.priceWei,
+            priceEth: card.priceEth,
+            priceUsd: card.priceUsd,
+            ethUsdPrice: card.ethUsdPrice,
+            feeMarkupBps: 0,
           }}
         />
       </Box>

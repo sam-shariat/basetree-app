@@ -158,7 +158,11 @@ import ManageStylesBox from "@/components/manage/ManageStylesBox";
 import ManageLayoutBox from "@/components/manage/ManageLayoutBox";
 import { main_addresses, test_addresses } from "@/core/utils/contractAddresses";
 import { normalize } from "viem/ens";
-import { getBasenameOwnership, getBasenameText } from "@/core/lib/ens";
+import {
+  getBasenameOwnership,
+  getBasenameResolver,
+  getBasenameText,
+} from "@/core/lib/ens";
 import { createPublicClient } from "viem";
 import useUploadJsonFile from "@/core/lib/hooks/use-upload";
 import ManageSkills from "@/components/manage/ManageSkills";
@@ -653,8 +657,12 @@ const ManagePage: NextPage = () => {
         isClosable: true,
       });
 
+      const targetResolver = isMainnet
+        ? await getBasenameResolver(domainName)
+        : (addresses.PublicResolver as `0x${string}`);
+
       const transactionHash = await writeContractAsync({
-        address: addresses.PublicResolver as `0x${string}`,
+        address: targetResolver,
         abi: PublicResolverAbi,
         functionName: "multicallWithNodeCheck",
         args: [hash, data],

@@ -21,6 +21,7 @@ import { buildSocialProfileUrl, formatSocialDisplayValue } from "@/core/lib/soci
 import { fetchDebankPortfolio } from "@/core/lib/ai/debank";
 import { PAYMENT_CHAINS, getPaymentChainByKey } from "@/core/lib/payments";
 import { normalizeChainKey, resolveToken } from "@/core/lib/tokens/search";
+import { checkBasenameAvailabilityLive } from "@/core/lib/basenames/registrar";
 import {
   fetchChainTransactions,
   fetchMultichainTransactions,
@@ -1120,4 +1121,187 @@ export async function runShowProfileBlocks(
       socials,
     },
   };
+}
+
+/**
+ * 10. Client-action tool: Prepare a cross-token / cross-chain Swap-to-Pay card via LI.FI.
+ */
+export async function runPrepareSwapPayment(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const evmRecipient =
+    profile.wallets?.evm || profile.resolvedAddress || profile.registryOwner || "";
+
+  if (!evmRecipient || !isAddress(evmRecipient)) {
+    return {
+      ok: false,
+      traceSummary: "No EVM payout wallet configured",
+      llmOutput: JSON.stringify({
+        error: `${profile.domainName} has no resolved EVM address on Base for Swap & Pay.`,
+      }),
+    };
+  }
+
+  const fromChainKey = normalizeChainKey(args.fromChain || args.chain || "base");
+  const toChainKey = normalizeChainKey(args.toChain || "base");
+
+  if (
+    fromChainKey === "solana" ||
+    fromChainKey === "bitcoin" ||
+    toChainKey === "solana" ||
+    toChainKey === "bitcoin"
+  ) {
+    return {
+      ok: false,
+      traceSummary: "Swap-to-Pay supports EVM chains",
+      llmOutput: JSON.stringify({
+        error:
+          "Swap-to-Pay currently supports EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon). Use prepare_payment for direct Solana or Bitcoin payments.",
+      }),
+    };
+  }
+
+  const fromTokenQuery = String(args.fromToken || "ETH").trim();
+  const toTokenQuery = String(args.toToken || "USDC").trim();
+
+  const [resolvedFrom, resolvedTo] = await Promise.all([
+    resolveToken(fromChainKey, fromTokenQuery),
+    resolveToken(toChainKey, toTokenQuery),
+  ]);
+
+  if (!resolvedFrom) {
+    return {
+      ok: false,
+      traceSummary: `Source token "${fromTokenQuery}" not found on ${fromChainKey}`,
+      llmOutput: JSON.stringify({
+        error: `Could not find source token "${fromTokenQuery}" on ${fromChainKey}.`,
+      }),
+    };
+  }
+  if (!resolvedTo) {
+    return {
+      ok: false,
+      traceSummary: `Target token "${toTokenQuery}" not found on ${toChainKey}`,
+      llmOutput: JSON.stringify({
+        error: `Could not find target token "${toTokenQuery}" on ${toChainKey}.`,
+      }),
+    };
+  }
+
+  const amountMode: "to" | "from" = args.amountMode === "from" ? "from" : "to";
+  const numAmount = Number(args.amount);
+  const amount =
+    Number.isFinite(numAmount) && numAmount > 0
+      ? String(numAmount)
+      : amountMode === "from"
+      ? "0.01"
+      : "10";
+  const memo =
+    typeof args.memo === "string" ? args.memo.trim().slice(0, 140) : undefined;
+
+  return {
+    ok: true,
+    traceSummary: `Prepared Swap & Pay (${resolvedFrom.symbol} → ${amount} ${resolvedTo.symbol})`,
+    llmOutput: JSON.stringify({
+      status: "swap_payment_card_rendered_in_chat",
+      recipient: evmRecipient,
+      recipientBasename: profile.domainName,
+      fromChain: fromChainKey,
+      fromToken: resolvedFrom.symbol,
+      toChain: toChainKey,
+      toToken: resolvedTo.symbol,
+      amount,
+      amountMode,
+      note: "An interactive Swap & Pay card powered by LI.FI (delivering directly to the verified Basename owner) is now visible in chat. Tell the user to connect their wallet to review the live quote and sign.",
+    }),
+    card: {
+      kind: "swap_payment",
+      recipient: evmRecipient,
+      recipientLabel: profile.domainName,
+      fromChain: fromChainKey,
+      fromToken: resolvedFrom.symbol,
+      fromTokenAddress: resolvedFrom.address,
+      fromTokenDecimals: resolvedFrom.decimals,
+      fromTokenIsNative: resolvedFrom.isNative,
+      toChain: toChainKey,
+      toToken: resolvedTo.symbol,
+      toTokenAddress: resolvedTo.address,
+      toTokenDecimals: resolvedTo.decimals,
+      toTokenIsNative: resolvedTo.isNative,
+      amount,
+      amountMode,
+      memo,
+    },
+  };
+}
+
+/**
+ * 11. Read tool + inline Claim card: Check live Basename availability & exact Base Mainnet registration price (0% fee).
+ */
+export async function runCheckBasenameAvailability(
+  args: Record<string, any>
+): Promise<ToolExecutionResult> {
+  const rawName = String(args.name || "").trim();
+  if (!rawName) {
+    return {
+      ok: false,
+      traceSummary: "Missing Basename to check",
+      llmOutput: JSON.stringify({
+        error: "Provide a Basename label to check, e.g. 'myname' or 'myname.base.eth'.",
+      }),
+    };
+  }
+
+  try {
+    const result = await checkBasenameAvailabilityLive(rawName, args.years ?? 1);
+    if (!result.ok) {
+      return {
+        ok: false,
+        traceSummary: `Invalid Basename "${rawName}"`,
+        llmOutput: JSON.stringify({ error: result.error || "Invalid Basename label." }),
+      };
+    }
+
+    return {
+      ok: true,
+      traceSummary: result.available
+        ? `${result.fullName} available (${result.priceEth} ETH/yr)`
+        : `${result.fullName} is already taken`,
+      llmOutput: JSON.stringify({
+        label: result.label,
+        fullName: result.fullName,
+        available: result.available,
+        years: result.years,
+        priceEth: result.priceEth,
+        priceUsd: result.priceUsd,
+        feeMarkupBps: 0,
+        controllerAddress: result.controllerAddress,
+        claimPageUrl: `${SITE_URL}app?claim=${encodeURIComponent(result.label)}`,
+        note: result.available
+          ? "An interactive inline Basename registration card is now rendered in chat (0% BaseTree fee, official Base Mainnet registrar). Tell the user they can pick 1–5 years and mint directly below."
+          : "This Basename is already registered on Base Mainnet. The card links to its BaseTree profile.",
+      }),
+      card: {
+        kind: "basename_availability",
+        label: result.label,
+        fullName: result.fullName,
+        available: result.available,
+        years: result.years,
+        durationSeconds: result.durationSeconds,
+        priceWei: result.priceWei,
+        priceEth: result.priceEth,
+        priceUsd: result.priceUsd,
+        ethUsdPrice: result.ethUsdPrice,
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      traceSummary: `Failed to check ${rawName}`,
+      llmOutput: JSON.stringify({
+        error: err?.message || "Could not check Basename availability on Base Mainnet.",
+      }),
+    };
+  }
 }

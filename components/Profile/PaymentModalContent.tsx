@@ -26,9 +26,11 @@ import {
   RiQrCodeLine,
   RiRestartLine,
   RiSearchLine,
+  RiSwapLine,
   RiWallet3Line,
 } from "react-icons/ri";
 import BaseTreeQrCode from "components/BaseTreeQrCode";
+import SwapToPayPanel from "./SwapToPayPanel";
 import {
   useAccount,
   useBalance,
@@ -208,7 +210,7 @@ export default function PaymentModalContent({
   const [txHash, setTxHash] = useState<string>("");
   const [txSuccess, setTxSuccess] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState(false);
-  const [evmPayView, setEvmPayView] = useState<"wallet" | "qr">("wallet");
+  const [evmPayView, setEvmPayView] = useState<"wallet" | "swap" | "qr">("wallet");
 
   const isEvmNetwork =
     networkKey !== "solana" && networkKey !== "bitcoin";
@@ -646,6 +648,21 @@ export default function PaymentModalContent({
                 h="24px"
                 px={2.5}
                 rounded="full"
+                bg={evmPayView === "swap" ? "var(--bt-accent)" : "transparent"}
+                color={evmPayView === "swap" ? "#FFFFFF" : "var(--bt-ink-muted)"}
+                fontSize="11px"
+                fontWeight="600"
+                leftIcon={<RiSwapLine size={12} />}
+                _hover={{ color: "#FFFFFF" }}
+                onClick={() => setEvmPayView("swap")}
+              >
+                Swap
+              </Button>
+              <Button
+                size="xs"
+                h="24px"
+                px={2.5}
+                rounded="full"
                 bg={evmPayView === "qr" ? "var(--bt-accent)" : "transparent"}
                 color={evmPayView === "qr" ? "#FFFFFF" : "var(--bt-ink-muted)"}
                 fontSize="11px"
@@ -654,7 +671,7 @@ export default function PaymentModalContent({
                 _hover={{ color: "#FFFFFF" }}
                 onClick={() => setEvmPayView("qr")}
               >
-                QR Code
+                QR
               </Button>
             </HStack>
           ) : (
@@ -752,7 +769,7 @@ export default function PaymentModalContent({
       </Stack>
 
       {/* Token Selector (Quick pills + Search any token via LI.FI / Jupiter) */}
-      {networkKey !== "bitcoin" && (
+      {networkKey !== "bitcoin" && !(isEvmNetwork && evmPayView === "swap") && (
         <Stack spacing={2}>
           <Flex align="center" justify="space-between">
             <Text
@@ -946,8 +963,8 @@ export default function PaymentModalContent({
         </Stack>
       )}
 
-      {/* Amount + Presets (hidden in EVM QR receive mode so the BaseTree QR takes center stage) */}
-      {!(isEvmNetwork && evmPayView === "qr") && (
+      {/* Amount + Presets (hidden in EVM QR receive mode and Swap mode) */}
+      {!(isEvmNetwork && (evmPayView === "qr" || evmPayView === "swap")) && (
       <Stack spacing={2}>
         <Flex align="center" justify="space-between">
           <Text
@@ -1034,16 +1051,59 @@ export default function PaymentModalContent({
         </HStack>
 
         {hasInsufficientBalance && (
-          <Text fontSize="12px" color="red.400">
-            Insufficient {resolvedSymbol} balance on {chainConfig.name}.
-          </Text>
+          <Flex
+            align="center"
+            justify="space-between"
+            gap={2}
+            flexWrap="wrap"
+            px={3}
+            py={2}
+            rounded="10px"
+            bg="rgba(239, 68, 68, 0.08)"
+            border="1px solid rgba(239, 68, 68, 0.25)"
+          >
+            <Text fontSize="12px" color="red.300">
+              Insufficient {resolvedSymbol} on {chainConfig.name}.
+            </Text>
+            <Button
+              size="xs"
+              h="26px"
+              px={2.5}
+              rounded="7px"
+              bg="var(--bt-accent)"
+              color="#FFFFFF"
+              fontSize="11.5px"
+              fontWeight="600"
+              leftIcon={<RiSwapLine size={12} />}
+              _hover={{ bg: "var(--bt-accent-hover)" }}
+              onClick={() => setEvmPayView("swap")}
+            >
+              Pay with another token
+            </Button>
+          </Flex>
         )}
       </Stack>
       )}
 
       {/* Action Footer by Network */}
       {isEvmNetwork ? (
-        evmPayView === "qr" ? (
+        evmPayView === "swap" ? (
+          <SwapToPayPanel
+            recipient={effectiveEvmRecipient}
+            recipientLabel={recipientLabel}
+            initialFromChain={chainConfig.chainKey}
+            initialFromToken={
+              selectedToken.isNative
+                ? getDefaultUsdcToken(chainConfig.id)
+                : getNativeTokenOption(chainConfig.id)
+            }
+            initialToChain={chainConfig.chainKey}
+            initialToToken={selectedToken}
+            initialAmount={amount || "10"}
+            amountMode="to"
+            memo={successMessage}
+          />
+        ) : evmPayView === "qr" ? (
           <Box
             p={4}
             rounded="14px"

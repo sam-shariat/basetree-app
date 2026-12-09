@@ -305,6 +305,11 @@ export default function HeroSection() {
               overrideName={activeName}
               overrideDisplay={snapshot.display}
               overrideAvatar={snapshot.avatar}
+              starterPromptsOverride={[
+                `What has ${snapshot.display || activeName} been doing?`,
+                `Swap ETH → pay 10 USDC on Base`,
+                `Check if myname.base.eth is available`,
+              ]}
             />
           </Stack>
         </SimpleGrid>
