@@ -1,6 +1,6 @@
 import { keccak256, namehash, toBytes, zeroAddress } from "viem";
 import { normalize } from "viem/ens";
-import { mainViemClient } from "@/components/walletConnect";
+import { mainViemClient } from "./viemClients";
 import { main_addresses } from "@/core/utils/contractAddresses";
 import { MAIN_TLD } from "@/core/utils/constants";
 

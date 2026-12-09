@@ -22,7 +22,7 @@ import { ipfsCheckedUrl } from "@/core/utils";
 import { getBasenameText } from "@/core/lib/ens";
 
 export const config = {
-  runtime: "experimental-edge",
+  runtime: "edge",
   unstable_allowDynamic: [
     "**/node_modules/@protobufjs/inquire/**", // use a glob to allow anything in the function-bind 3rd party module
   ],
