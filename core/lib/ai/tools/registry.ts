@@ -1,0 +1,393 @@
+import type { BasenameAiConfig } from "../config";
+import {
+  runLookupBasename,
+  runPreparePayment,
+  runQueryOnChainScore,
+  runQueryTokenPrice,
+  runQueryWalletBalances,
+  runQueryWalletNfts,
+  runQueryWalletTransactions,
+  runReadProfileLink,
+  runShowProfileBlocks,
+  runWebSearch,
+} from "./builtin";
+import { runCustomWebhookTool } from "./customWebhook";
+import { runQueryRecentActivity } from "../activity";
+import {
+  BUILTIN_TOOL_AUTHORITY,
+  BuiltinToolName,
+  ResolvedProfileSnapshot,
+  ToolDefinition,
+  ToolExecutionResult,
+} from "./types";
+
+const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
+  query_wallet_transactions: {
+    name: "query_wallet_transactions",
+    authority: BUILTIN_TOOL_AUTHORITY.query_wallet_transactions,
+    description:
+      "Fetch recent on-chain transactions and ERC-20 token transfers across Base, Ethereum, Arbitrum, Optimism, and Polygon (or a single chain) for this Basename's wallet. Renders a transactions card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Optional 0x wallet address. Defaults to this Basename's wallet.",
+        },
+        chain: {
+          type: "string",
+          enum: ["all", "base", "ethereum", "arbitrum", "optimism", "polygon"],
+          description: "Blockchain network to query, or 'all' to scan all 5 EVM chains in parallel. Default: all.",
+        },
+        kind: {
+          type: "string",
+          enum: ["all", "native", "erc20"],
+          description: "Transaction type filter. Default: all.",
+        },
+        limit: {
+          type: "number",
+          description: "Number of recent transactions to fetch (1-15). Default: 10.",
+        },
+      },
+    },
+  },
+  query_recent_activity: {
+    name: "query_recent_activity",
+    authority: BUILTIN_TOOL_AUTHORITY.query_recent_activity,
+    description:
+      "Comprehensive 'What has this builder been doing?' scan: fetches their last 10 X (Twitter) posts and/or Farcaster casts, recent GitHub commits & repos, AND recent multichain EVM transactions across Base, Ethereum, Arbitrum, Optimism, and Polygon in parallel. Renders a 3-tab Activity Digest card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Optional 0x EVM address override.",
+        },
+        xHandle: {
+          type: "string",
+          description: "Optional X/Twitter handle override.",
+        },
+        farcasterHandle: {
+          type: "string",
+          description: "Optional Farcaster handle override.",
+        },
+        githubHandle: {
+          type: "string",
+          description: "Optional GitHub handle override.",
+        },
+      },
+    },
+  },
+  query_wallet_balances: {
+    name: "query_wallet_balances",
+    authority: BUILTIN_TOOL_AUTHORITY.query_wallet_balances,
+    description:
+      "Fetch the complete live multichain EVM portfolio (wallet tokens + DeFi protocol positions + USD net worth) exclusively from DeBank for this Basename's wallet (or a specified EVM address). Renders an inline DeBank Portfolio card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Optional 0x wallet address. Defaults to this Basename's wallet.",
+        },
+      },
+    },
+  },
+  query_token_price: {
+    name: "query_token_price",
+    authority: BUILTIN_TOOL_AUTHORITY.query_token_price,
+    description:
+      "Get the live USD spot price, 24h change, and market cap for any crypto token (e.g. ETH, BTC, SOL, AERO, DEGEN, BRETT, VIRTUAL, USDC). Renders a Token Price card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        token: {
+          type: "string",
+          description: "Token ticker or name (e.g. ETH, AERO, DEGEN).",
+        },
+      },
+      required: ["token"],
+    },
+  },
+  query_wallet_nfts: {
+    name: "query_wallet_nfts",
+    authority: BUILTIN_TOOL_AUTHORITY.query_wallet_nfts,
+    description:
+      "List NFTs and Basenames owned by this wallet on Base, Ethereum, Polygon, Arbitrum, or Optimism. Renders an inline NFT gallery card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Optional 0x address. Defaults to this Basename's wallet.",
+        },
+        chain: {
+          type: "string",
+          enum: ["base", "ethereum", "polygon", "arbitrum", "optimism"],
+          description: "Network to inspect. Default: base.",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum NFTs to return (1-16). Default: 8.",
+        },
+      },
+    },
+  },
+  lookup_basename: {
+    name: "lookup_basename",
+    authority: BUILTIN_TOOL_AUTHORITY.lookup_basename,
+    description:
+      "Resolve any .base.eth Basename directly from Base L2Resolver (bio, owner, resolved address, socials, links). Renders a Basename profile card in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          description: "The .base.eth Basename to look up, e.g. jesse.base.eth.",
+        },
+      },
+      required: ["name"],
+    },
+  },
+  query_onchain_score: {
+    name: "query_onchain_score",
+    authority: BUILTIN_TOOL_AUTHORITY.query_onchain_score,
+    description:
+      "Check wallet age and historical transaction footprint on Base and Ethereum.",
+    parameters: {
+      type: "object",
+      properties: {
+        address: {
+          type: "string",
+          description: "Optional 0x address. Defaults to this Basename's wallet.",
+        },
+      },
+    },
+  },
+  web_search: {
+    name: "web_search",
+    authority: BUILTIN_TOOL_AUTHORITY.web_search,
+    description:
+      "Search the live web for recent news, projects, GitHub repos, talks, or background info about this builder, their links, or any Base/crypto topic. Returns cited sources.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Clear web search query.",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  read_profile_link: {
+    name: "read_profile_link",
+    authority: BUILTIN_TOOL_AUTHORITY.read_profile_link,
+    description:
+      "Read and extract text from a public HTTPS URL (such as a project website or link listed on this Basename's profile).",
+    parameters: {
+      type: "object",
+      properties: {
+        url: {
+          type: "string",
+          description: "The public https:// URL to read.",
+        },
+      },
+      required: ["url"],
+    },
+  },
+  prepare_payment: {
+    name: "prepare_payment",
+    authority: BUILTIN_TOOL_AUTHORITY.prepare_payment,
+    description:
+      "Render an interactive multichain payment or tip card inside chat for paying this Basename in ANY token (USDC, USDT, ETH, DEGEN, AERO, cbBTC, SOL, JUP, BTC, or any 0x contract address) across Base, Ethereum, Arbitrum, Optimism, Polygon, Solana, and Bitcoin. Defaults to USDC on Base.",
+    parameters: {
+      type: "object",
+      properties: {
+        amount: {
+          type: "string",
+          description: "Suggested amount, e.g. '10' for 10 USDT/USDC, '0.01' for ETH, or '0.5' for SOL.",
+        },
+        token: {
+          type: "string",
+          description: "Any token symbol or contract address (e.g. 'USDC', 'USDT', 'ETH', 'DEGEN', 'AERO', 'cbBTC', 'SOL', 'JUP', 'BTC'). Default: USDC.",
+        },
+        chain: {
+          type: "string",
+          enum: ["base", "ethereum", "arbitrum", "optimism", "polygon", "solana", "bitcoin"],
+          description: "Target blockchain network. Default: base.",
+        },
+        memo: {
+          type: "string",
+          description: "Optional short thank-you note or payment memo.",
+        },
+      },
+    },
+  },
+  show_profile_blocks: {
+    name: "show_profile_blocks",
+    authority: BUILTIN_TOOL_AUTHORITY.show_profile_blocks,
+    description:
+      "Display a clean interactive card of this Basename's links, blocks, and social profiles directly inside the chat.",
+    parameters: {
+      type: "object",
+      properties: {},
+    },
+  },
+};
+
+export const TOOL_TRACE_LABELS: Record<string, string> = {
+  query_wallet_transactions: "Checking multichain transactions",
+  query_recent_activity: "Scanning X, Farcaster, GitHub & 5 chains",
+  query_wallet_balances: "Scanning DeBank portfolio",
+  query_token_price: "Checking live token price",
+  query_wallet_nfts: "Fetching wallet NFTs",
+  lookup_basename: "Resolving Basename on Base",
+  query_onchain_score: "Analyzing on-chain activity",
+  web_search: "Searching the web",
+  read_profile_link: "Reading link",
+  prepare_payment: "Preparing multichain checkout",
+  show_profile_blocks: "Loading profile links & socials",
+};
+
+/**
+ * Builds the active tool definitions for a given Basename's AI configuration
+ * (built-in toggles + owner custom webhook tools).
+ */
+export function buildActiveToolDefinitions(
+  aiConfig: BasenameAiConfig
+): ToolDefinition[] {
+  const tools: ToolDefinition[] = [];
+  const enabled = aiConfig.enabledTools;
+
+  if (enabled.query_wallet_transactions) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_wallet_transactions);
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_onchain_score);
+  }
+  if (enabled.query_wallet_transactions || enabled.web_search) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_recent_activity);
+  }
+  if (enabled.query_wallet_balances) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_wallet_balances);
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_token_price);
+  }
+  if (enabled.query_wallet_nfts) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.query_wallet_nfts);
+  }
+  if (enabled.lookup_basename) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.lookup_basename);
+  }
+  if (enabled.web_search) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.web_search);
+  }
+  if (enabled.read_profile_link) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.read_profile_link);
+  }
+  if (enabled.prepare_payment) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_payment);
+  }
+  if (enabled.show_profile_blocks) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.show_profile_blocks);
+  }
+
+  for (const custom of aiConfig.customTools || []) {
+    const properties: ToolDefinition["parameters"]["properties"] = {};
+    const required: string[] = [];
+    for (const p of custom.params || []) {
+      properties[p.name] = {
+        type: "string",
+        description: p.description || p.name,
+      };
+      if (p.required) required.push(p.name);
+    }
+    tools.push({
+      name: custom.name,
+      authority: "read",
+      description: `${custom.description || `Query ${custom.name}`} (Owner custom read-only API tool)`,
+      parameters: {
+        type: "object",
+        properties,
+        ...(required.length > 0 ? { required } : {}),
+      },
+    });
+  }
+
+  return tools;
+}
+
+/**
+ * Authority-checked, repeat-guarded tool executor (Setova pattern).
+ */
+export async function executeToolSafely(
+  name: string,
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot,
+  seenCalls: Set<string>
+): Promise<ToolExecutionResult> {
+  const sig = `${name}:${JSON.stringify(args || {})}`;
+  if (seenCalls.has(sig)) {
+    return {
+      ok: false,
+      traceSummary: `Skipped duplicate ${name}`,
+      llmOutput: JSON.stringify({
+        error: "repeat_guard_blocked",
+        note: "This exact tool call already ran in this turn. Use the previous result to answer the user.",
+      }),
+    };
+  }
+  seenCalls.add(sig);
+
+  const enabled = profile.aiConfig.enabledTools;
+
+  switch (name) {
+    case "query_wallet_transactions":
+      if (!enabled.query_wallet_transactions) break;
+      return runQueryWalletTransactions(args, profile);
+    case "query_recent_activity":
+      if (!enabled.query_wallet_transactions && !enabled.web_search) break;
+      return runQueryRecentActivity(args, profile);
+    case "query_onchain_score":
+      if (!enabled.query_wallet_transactions) break;
+      return runQueryOnChainScore(args, profile);
+    case "query_wallet_balances":
+      if (!enabled.query_wallet_balances) break;
+      return runQueryWalletBalances(args, profile);
+    case "query_token_price":
+      if (!enabled.query_wallet_balances) break;
+      return runQueryTokenPrice(args);
+    case "query_wallet_nfts":
+      if (!enabled.query_wallet_nfts) break;
+      return runQueryWalletNfts(args, profile);
+    case "lookup_basename":
+      if (!enabled.lookup_basename) break;
+      return runLookupBasename(args);
+    case "web_search":
+      if (!enabled.web_search) break;
+      return runWebSearch(args);
+    case "read_profile_link":
+      if (!enabled.read_profile_link) break;
+      return runReadProfileLink(args);
+    case "prepare_payment":
+      if (!enabled.prepare_payment) break;
+      return runPreparePayment(args, profile);
+    case "show_profile_blocks":
+      if (!enabled.show_profile_blocks) break;
+      return runShowProfileBlocks(profile);
+    default: {
+      const custom = (profile.aiConfig.customTools || []).find(
+        (t) => t.name === name
+      );
+      if (custom) {
+        return runCustomWebhookTool(custom, args);
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    traceSummary: `Tool ${name} unavailable`,
+    llmOutput: JSON.stringify({
+      error: `Tool "${name}" is disabled or not registered for this Basename.`,
+    }),
+  };
+}
