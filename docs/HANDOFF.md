@@ -2,15 +2,15 @@
 
 ## Production Infrastructure (Live)
 
-- **Vercel Production:** `https://basetree-app-iota.vercel.app` (project `venom-ids-projects/basetree-app`, Node 22.x, Next.js 15.5.29).
+- **Vercel Production:** `https://basetree-app-iota.vercel.app` (project `venom-ids-projects/basetree-app`, Node 22.x, Next.js 15.5.29, Vercel Web Analytics enabled & active via `@vercel/analytics@2.0.1`).
 - **Upstash Redis (`basetree-prod`, `us-east-1`, TLS):** Connected via `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` for durable BaseTree Pro subscriptions, monthly AI metering, and private Deal Desk webhooks & Inboxes.
 - **BaseTree Pro Treasury:** `0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5` (`NEXT_PUBLIC_BASETREE_TREASURY_ADDRESS`).
 - **Base Builder Code:** `bc_5fe0nhow` (`NEXT_PUBLIC_BASE_BUILDER_CODE`), verified live on-chain in Base Mainnet Basename registration tx `0x0be44547885cc2e4007b1c6aeceb552910ea0ec95543e5ee3624b67dc1104c32`.
 
-## In-Progress Polish & Telemetry
+## Completed Polish & Telemetry
 
 - [x] Install `@vercel/analytics` (`2.0.1`) and mount `<Analytics />` (`@vercel/analytics/next`) in `pages/_app.tsx`; verified `npx tsc --noEmit`, `yarn test` (29/29), and `yarn build`.
-- [ ] Merge PR to `main`, redeploy to Vercel production (`https://basetree-app-iota.vercel.app`), and verify all production pages, APIs, and `/_vercel/insights/script.js` return `HTTP 200`.
+- [x] Merged PR #17 to `main`, deployed `dpl_AYbbqFxrs1dQjmXa3cjMsPYKekFu` to Vercel production (`https://basetree-app-iota.vercel.app`), and verified all production pages, APIs, Upstash Redis, and `/_vercel/insights/script.js` return `HTTP 200`.
 
 ## Active Task — Base Grant Roadmap Complete (Tasks 01, 02, 03, 05, 06 Done; Task 04 Deferred)
 
