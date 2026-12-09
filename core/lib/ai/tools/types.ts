@@ -15,6 +15,7 @@ export type BuiltinToolName =
   | "read_profile_link"
   | "prepare_payment"
   | "prepare_swap_payment"
+  | "prepare_intro_request"
   | "show_profile_blocks";
 
 export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
@@ -30,6 +31,7 @@ export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
   read_profile_link: "read",
   prepare_payment: "client_action",
   prepare_swap_payment: "client_action",
+  prepare_intro_request: "client_action",
   show_profile_blocks: "client_action",
 };
 
@@ -249,6 +251,20 @@ export type ToolCardPayload =
       chainId: 8453;
       promptText: string;
       verificationError?: string;
+    }
+  | {
+      kind: "deal_brief";
+      basename: string;
+      recipient: string;
+      category: string;
+      summary: string;
+      budget: string;
+      timeline: string;
+      contact: string;
+      senderName?: string;
+      categories: string[];
+      introFeeUsdc?: string;
+      minBudgetUsd?: number;
     };
 
 export interface ResolvedProfileSnapshot {

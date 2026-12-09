@@ -1305,3 +1305,61 @@ export async function runCheckBasenameAvailability(
     };
   }
 }
+
+/**
+ * 12. Client-action tool: Render a structured Verified Deal Brief confirmation card
+ *     so a visitor can review, attach wallet identity, pay optional x402 deposit, and submit.
+ */
+export async function runPrepareIntroRequest(
+  args: Record<string, any>,
+  profile: ResolvedProfileSnapshot
+): Promise<ToolExecutionResult> {
+  const dealDesk = profile.aiConfig.dealDesk;
+  const categories =
+    dealDesk?.categories && dealDesk.categories.length > 0
+      ? dealDesk.categories
+      : ["Advisory", "Partnerships", "Hiring"];
+  const recipient =
+    profile.wallets?.evm ||
+    profile.resolvedAddress ||
+    profile.registryOwner ||
+    "";
+
+  const category = String(args.category || categories[0] || "Collaboration")
+    .trim()
+    .slice(0, 48);
+  const summary = String(args.summary || "").trim().slice(0, 900);
+  const budget = String(args.budget || "To be discussed").trim().slice(0, 80);
+  const timeline = String(args.timeline || "Flexible").trim().slice(0, 80);
+  const contact = String(args.contact || "").trim().slice(0, 160);
+  const senderName = String(args.senderName || "").trim().slice(0, 80);
+
+  return {
+    ok: true,
+    traceSummary: `Prepared Deal Brief (${category}) for ${profile.domainName}`,
+    llmOutput: JSON.stringify({
+      status: "deal_brief_card_rendered_in_chat",
+      basename: profile.domainName,
+      category,
+      budget,
+      timeline,
+      introFeeUsdc: dealDesk?.introFeeUsdc || null,
+      minBudgetUsd: dealDesk?.minBudgetUsd || null,
+      note: "An interactive Verified Deal Brief card is now visible in chat. The visitor can edit any details, attach their connected wallet reputation, and click Confirm & Send.",
+    }),
+    card: {
+      kind: "deal_brief",
+      basename: profile.domainName,
+      recipient,
+      category,
+      summary,
+      budget,
+      timeline,
+      contact,
+      senderName: senderName || undefined,
+      categories,
+      introFeeUsdc: dealDesk?.introFeeUsdc,
+      minBudgetUsd: dealDesk?.minBudgetUsd,
+    },
+  };
+}

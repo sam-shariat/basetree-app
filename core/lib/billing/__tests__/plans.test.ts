@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BASENAME_REGISTRATION_MARKUP_BPS,
+  DEFAULT_BASETREE_TREASURY,
   FREE_COPILOT_LIMIT,
   FREE_CUSTOM_SKILLS_LIMIT,
   FREE_CUSTOM_TOOLS_LIMIT,
@@ -41,6 +42,10 @@ test("Free tier enforces 30 monthly visitor messages, 3 copilot runs, 1 custom s
 
   assert.equal(PRO_PLAN_OPTIONS.monthly.priceUsdc, PRO_MONTHLY_USDC);
   assert.equal(PRO_PLAN_OPTIONS.annual.priceUsdc, PRO_ANNUAL_USDC);
+  assert.equal(
+    DEFAULT_BASETREE_TREASURY,
+    "0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5"
+  );
 });
 
 test("Free tier metering allows 30 visitor messages and blocks the 31st cleanly", async () => {
