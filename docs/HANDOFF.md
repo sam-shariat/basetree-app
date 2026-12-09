@@ -2,7 +2,7 @@
 
 ## Active Task — Ready for Task 02 (`x402` Paid Agent Skills)
 
-_Task 03 completed and verified while user tests live Basename claim on `/app`. Next up: Task 02 (`x402` Paid Agent Skills)._
+_Claim card multichain balance detection & inline LI.FI Base ETH bridge completed and verified while user tests live Basename claim on `/app`. Next up: Task 02 (`x402` Paid Agent Skills)._
 
 ## Active Base Grant Roadmap
 
