@@ -7,6 +7,11 @@
 - **BaseTree Pro Treasury:** `0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5` (`NEXT_PUBLIC_BASETREE_TREASURY_ADDRESS`).
 - **Base Builder Code:** `bc_5fe0nhow` (`NEXT_PUBLIC_BASE_BUILDER_CODE`), verified live on-chain in Base Mainnet Basename registration tx `0x0be44547885cc2e4007b1c6aeceb552910ea0ec95543e5ee3624b67dc1104c32`.
 
+## In-Progress Polish & Telemetry
+
+- [x] Install `@vercel/analytics` (`2.0.1`) and mount `<Analytics />` (`@vercel/analytics/next`) in `pages/_app.tsx`; verified `npx tsc --noEmit`, `yarn test` (29/29), and `yarn build`.
+- [ ] Merge PR to `main`, redeploy to Vercel production (`https://basetree-app-iota.vercel.app`), and verify all production pages, APIs, and `/_vercel/insights/script.js` return `HTTP 200`.
+
 ## Active Task — Base Grant Roadmap Complete (Tasks 01, 02, 03, 05, 06 Done; Task 04 Deferred)
 
 _All 5 active Base Grant Roadmap tasks are implemented, automated-tested (29/29 passing), live-verified, and merged cleanly into `main`. BaseTree Pro treasury updated to `0xFcB40C86f4C23fe9883f820B06c66a96a4b315A5`._

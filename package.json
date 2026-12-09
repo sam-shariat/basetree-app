@@ -51,6 +51,7 @@
     "@stablelib/sha256": "1.0.1",
     "@stablelib/x25519": "1.0.3",
     "@tanstack/react-query": "^5.66.0",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/og": "^0.6.2",
     "@vercel/postgres": "^0.5.1",
     "@web3-name-sdk/core": "^0.1.13",
