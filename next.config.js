@@ -4,10 +4,12 @@ const nextConfig = {
   reactStrictMode: true,
   transpilePackages: [
     "@coinbase/onchainkit",
+    "@farcaster/core",
     "@farcaster/frame-sdk",
-    "@farcaster/frame-core",
-    "@farcaster/frame-host",
-    "@farcaster/frame-node",
+    "@farcaster/miniapp-core",
+    "@farcaster/miniapp-sdk",
+    "@farcaster/miniapp-wagmi-connector",
+    "@farcaster/quick-auth",
   ],
   serverExternalPackages: ["impit"],
   webpack: (config, { isServer }) => {
