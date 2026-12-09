@@ -31,14 +31,14 @@ import {
   AVATAR_API_URL,
 } from 'core/utils/constants';
 //import getNftsByAddress from 'core/utils/getNftsByAddress';
-import { useAddress } from '@thirdweb-dev/react';
+import { useAccount } from 'wagmi';
 import { createWeb3Name } from '@web3-name-sdk/core';
 import { useRouter } from 'next/router';
 import { LinkIcon } from 'components/logos';
 
 function SettingsSection() {
   const connectedAccount = useAtomValue(connectedAccountAtom);
-  const ethAddress = useAddress();
+  const { address: ethAddress } = useAccount();
   const [_ethAddress, _setEthAddress] = useState(ethAddress);
   const [listIsEmpty, setListIsEmpty] = useState(false);
   const [isLoading, setIsLoading] = useState(true);

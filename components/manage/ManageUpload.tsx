@@ -34,8 +34,7 @@ import { useEffect, useState } from "react";
 import { LinkIcon } from "components/logos";
 import { useAtom } from "jotai";
 import { uploadedImages } from "core/atoms";
-import { client, fleekSdk } from "components/walletConnect";
-import { upload } from "thirdweb/storage";
+import useUploadJsonFile from "core/lib/hooks/use-upload";
 
 interface Props {
   type: string;
@@ -80,63 +79,40 @@ export default function ManageUpload({
   );
   const pdfFileSelect = buildFileSelector("application/pdf");
 
+  const { uploadBinaryFile } = useUploadJsonFile();
+
   const sendproFileToIPFS = async (e: any, mimetypes: string) => {
-    setIsLoading(true);
-    if (e) {
-      try {
-        const formData = [e];
-        if (e.size > MAX_FILE_UPLOAD) {
-          toast({
-            status: "warning",
-            title: "File is too big",
-            description:
-              "Maximum upload file size is 5 MB. please select an smaller file",
-            isClosable: true,
-          });
-          setIsLoading(false);
-          return undefined;
-        }
-        const uris = await upload({ client, files: formData });
-        //// console.log('uploading file to ipfs');
-        // const uri = await fleekSdk.storage().uploadFile({
-        //   file: e,
-        //   onUploadProgress: (event) => {
-        //     setProgress({
-        //       progress: event.loadedSize,
-        //       total: Number(event.totalSize),
-        //     });
-        //     if (event.loadedSize === event.totalSize) {
-        //       setIsLoading(false);
-        //       setIsSuccess(true);
-        //     } else {
-        //       setIsLoading(true);
-        //     }
-        //   },
-        // });
-        //// console.log(ImgHash);
-        const hash = uris.toString().slice(7);
-        mimetypes.includes("pdf")
-          ? setUrl(IPFS_IO_URL + hash)
-          : setImage(IPFS_IO_URL + hash);
-
-        setImages((imgs) =>
-          imgs && imgs.length > 0 ? [hash, ...imgs] : [hash]
-        );
-        setIsLoading(false);
-        setIsSuccess(true);
-
-      } catch (error) {
-        toast({
-          status: "warning",
-          title: "Error in uploading to IPFS",
-          description:
-            "Please check your network and Try Again, If the problem presists, please send a message to basetree.xyz@gmail.com",
-          isClosable: true,
-        });
-        setIsLoading(false);
-        //// console.log(error);
-      }
+    if (!e) return;
+    if (e.size > MAX_FILE_UPLOAD) {
+      toast({
+        status: "warning",
+        title: "File is too large",
+        description: "Maximum upload file size is 5 MB. Please select a smaller file.",
+        isClosable: true,
+      });
+      return;
     }
+
+    setIsLoading(true);
+    const result = await uploadBinaryFile(e);
+    setIsLoading(false);
+
+    if (result.error || !result.uri) {
+      toast({
+        status: "error",
+        title: "IPFS upload failed",
+        description: result.error || "Could not upload file to IPFS.",
+        duration: 7000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    const cid = result.uri.replace("ipfs://", "");
+    const proxied = `/api/ipfs/${cid}`;
+    mimetypes.includes("pdf") ? setUrl(proxied) : setImage(proxied);
+    setImages((imgs) => (imgs && imgs.length > 0 ? [cid, ...imgs] : [cid]));
+    setIsSuccess(true);
   };
 
   useEffect(() => {

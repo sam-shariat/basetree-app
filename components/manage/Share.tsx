@@ -1,19 +1,15 @@
 import { openWindow } from "@/core/utils";
 import {
   Button,
-  Center,
-  DarkMode,
-  Flex,
+  HStack,
   Menu,
   MenuButton,
   MenuItem,
   MenuList,
   Text,
-  useColorMode,
 } from "@chakra-ui/react";
 import { LinkIcon } from "components/logos";
-import { SITE_URL, SITE_PROFILE_URL } from "core/utils/constants";
-import { RiShareLine } from "react-icons/ri";
+import { SITE_URL } from "core/utils/constants";
 
 export default function ShareButton({
   name,
@@ -24,94 +20,72 @@ export default function ShareButton({
   url: string;
   isDisabled?: boolean;
 }) {
-  const shareProfile = async (social: string) => {
-    let hashtags = "Basetree,Base";
-    let text = `🚀 Just launched my new Basetree profile! 🎉
-%0a%0a
-It’s now easier than ever to explore my links, projects, and more, all in one place. Check it out and let me know what you think! 👇
+  const shareProfile = (social: "x" | "farcaster") => {
+    const shareUrl = url || `${SITE_URL}${name.replace(".bst", "")}`;
+    const text = encodeURIComponent(
+      `Check out my on-chain BaseTree profile (${name.replace(".bst", "")}):`
+    );
 
-%0a%0aget yours @basetree${social === "x" ? "_xyz" : ""}! %0a%0a`;
-
-    let href = "";
-
-    switch (social) {
-      case "x":
-        href = `https://twitter.com/intent/tweet?original_referer=${SITE_URL}&text=${text}&hashtags=${hashtags}&url=${url}`;
-        break;
-
-      case "farcaster":
-        href = `https://warpcast.com/~/compose?original_referer=${SITE_URL}&text=${text}&hashtags=${hashtags}&embeds[]=${url}`;
-        break;
-
-      default:
-        href = ``;
-        break;
-    }
+    const href =
+      social === "x"
+        ? `https://x.com/intent/tweet?text=${text}&url=${encodeURIComponent(shareUrl)}`
+        : `https://farcaster.xyz/~/compose?text=${text}&embeds[]=${encodeURIComponent(shareUrl)}`;
 
     openWindow(href, null);
-    //window.open(href);
   };
-  const { colorMode } = useColorMode();
 
   return (
-    <DarkMode>
-      <Menu>
-        <MenuButton
-          className="share"
-          variant={"outline"}
-          bgColor={"dark.600"}
-          as={Button}
-        >
-          <Center gap={2}>
-            <LinkIcon type="RiShareLine" />
-            <Text>Share</Text>
-          </Center>
-        </MenuButton>
+    <Menu>
+      <MenuButton
+        className="share"
+        as={Button}
+        isDisabled={isDisabled}
+        size="sm"
+        h="36px"
+        px={3.5}
+        rounded="9px"
+        bg="var(--bt-bg)"
+        color="var(--bt-ink)"
+        border="1px solid var(--bt-border)"
+        fontSize="13px"
+        fontWeight="600"
+        _hover={{ bg: "var(--bt-surface-2)" }}
+      >
+        <HStack spacing={1.5}>
+          <LinkIcon type="RiShareLine" size={15} />
+          <Text>Share</Text>
+        </HStack>
+      </MenuButton>
 
-        <MenuList
-          p={0}
-          bgColor={colorMode === "light" ? "white" : "var(--dark)"}
+      <MenuList
+        py={1.5}
+        bg="var(--bt-surface)"
+        border="1px solid var(--bt-border-strong)"
+        rounded="12px"
+      >
+        <MenuItem
+          h="40px"
+          bg="transparent"
+          color="var(--bt-ink)"
+          fontSize="14px"
+          gap={2.5}
+          _hover={{ bg: "var(--bt-surface-2)" }}
+          onClick={() => shareProfile("farcaster")}
         >
-          <MenuItem
-            height={"48px"}
-            bgColor={
-              colorMode === "light" ? "whiteAlpha.400" : "blackAlpha.400"
-            }
-            sx={{
-              textDecoration: "none",
-              _hover: {
-                textDecoration: "none",
-                bgColor:
-                  colorMode === "light" ? "blackAlpha.200" : "whiteAlpha.300",
-              },
-            }}
-            gap={2}
-            onClick={() => shareProfile("farcaster")}
-            borderBottomRadius={0}
-          >
-            <LinkIcon type="farcaster" size={"24px"} /> on Farcaster
-          </MenuItem>
-          <MenuItem
-            height={"48px"}
-            bgColor={
-              colorMode === "light" ? "whiteAlpha.400" : "blackAlpha.400"
-            }
-            sx={{
-              textDecoration: "none",
-              _hover: {
-                textDecoration: "none",
-                bgColor:
-                  colorMode === "light" ? "blackAlpha.200" : "whiteAlpha.300",
-              },
-            }}
-            gap={2}
-            onClick={() => shareProfile("x")}
-            borderBottomRadius={0}
-          >
-            <LinkIcon type="x" size={"24px"} /> on X
-          </MenuItem>
-        </MenuList>
-      </Menu>
-    </DarkMode>
+          <LinkIcon type="farcaster" size="18px" /> Share on Farcaster
+        </MenuItem>
+        <MenuItem
+          h="40px"
+          bg="transparent"
+          color="var(--bt-ink)"
+          fontSize="14px"
+          gap={2.5}
+          _hover={{ bg: "var(--bt-surface-2)" }}
+          onClick={() => shareProfile("x")}
+        >
+          <LinkIcon type="x" size="18px" /> Share on X
+        </MenuItem>
+      </MenuList>
+    </Menu>
   );
 }

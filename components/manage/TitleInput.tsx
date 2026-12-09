@@ -1,83 +1,68 @@
-import {
-  Text,
-  IconButton,
-  Input,
-  InputGroup,
-  InputLeftAddon,
-  InputRightElement,
-  Tooltip,
-  useMediaQuery,
-  useDisclosure,
-  Stack,
-  Collapse,
-  Accordion,
-  AccordionItem,
-  AccordionButton,
-  Button,
-  Flex,
-  AccordionIcon,
-  AccordionPanel,
-  useColorMode,
-  InputLeftElement,
-} from "@chakra-ui/react";
+import { Box, Input, Stack, Text } from "@chakra-ui/react";
 import { subtitleAtom, titleAtom } from "core/atoms";
 import { useAtom } from "jotai";
-import { useEffect } from "react";
+
 export default function TitleInput() {
   const [title, setTitle] = useAtom(titleAtom);
   const [subtitle, setSubtitle] = useAtom(subtitleAtom);
-  const [notMobile] = useMediaQuery("(min-width: 992px)");
-  const { colorMode } = useColorMode();
 
   return (
-    <Accordion
-      allowToggle
-      allowMultiple={false}
-      className="titlee"
-      borderRadius={10}
-      width={"100%"}
-      size="lg"
-      backgroundColor={
-        colorMode === "dark" ? "whiteAlpha.100" : "blackAlpha.100"
-      }
-      display={"flex"}
+    <Box
+      p={5}
+      rounded="14px"
+      bg="var(--bt-surface)"
+      border="1px solid var(--bt-border)"
+      w="100%"
     >
-      <AccordionItem border={0} borderRadius={10} width={"100%"}>
-        <AccordionButton
-          minWidth={"100%"}
-          as={Button}
-          size="lg"
-          _expanded={{ bgColor: "blackAlpha.50" }}
+      <Stack spacing={4}>
+        <Text
+          fontFamily="mono"
+          fontSize="11px"
+          textTransform="uppercase"
+          letterSpacing="0.08em"
+          color="var(--bt-ink-muted)"
         >
-          <Flex gap={2} alignItems={"center"} textAlign="left" width={"100%"}>
-            <Text fontWeight={"bold"} display={"flex"} flex={1} fontSize={"xl"}>
-              Title & Subtitle
-            </Text>
-            <AccordionIcon />
-          </Flex>
-        </AccordionButton>
+          Identity
+        </Text>
 
-        <AccordionPanel py={4} minWidth="100%">
-          <Stack gap={3}>
-            <Text>Name</Text>
-            <Input
-              variant={"filled"}
-              size={'lg'}
-              placeholder={"Enter Display Name"}
-              value={title}
-              onChange={(e) => setTitle(e.currentTarget.value)}
-            />
-            <Text>Location</Text>
-            <Input
-              variant={"filled"}
-              placeholder={"Enter Location"}
-              size={'lg'}
-              value={subtitle}
-              onChange={(e) => setSubtitle(e.currentTarget.value)}
-            />
-          </Stack>
-        </AccordionPanel>
-      </AccordionItem>
-    </Accordion>
+        <Stack spacing={1.5}>
+          <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
+            Display name
+          </Text>
+          <Input
+            h="44px"
+            rounded="10px"
+            bg="var(--bt-bg)"
+            border="1px solid var(--bt-border-strong)"
+            fontSize="15px"
+            color="var(--bt-ink)"
+            placeholder="e.g. BaseTree"
+            _placeholder={{ color: "var(--bt-ink-muted)" }}
+            _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+            value={title}
+            onChange={(e) => setTitle(e.currentTarget.value)}
+          />
+        </Stack>
+
+        <Stack spacing={1.5}>
+          <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
+            Tagline or location
+          </Text>
+          <Input
+            h="44px"
+            rounded="10px"
+            bg="var(--bt-bg)"
+            border="1px solid var(--bt-border-strong)"
+            fontSize="15px"
+            color="var(--bt-ink)"
+            placeholder="e.g. Builder on Base · San Francisco"
+            _placeholder={{ color: "var(--bt-ink-muted)" }}
+            _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
+            value={subtitle}
+            onChange={(e) => setSubtitle(e.currentTarget.value)}
+          />
+        </Stack>
+      </Stack>
+    </Box>
   );
 }

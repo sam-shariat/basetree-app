@@ -11,10 +11,9 @@ import {
 import { LinkIcon, Metamask } from 'components/logos';
 import { useEffect, useState } from 'react';
 import { RiFileCopy2Line } from 'react-icons/ri';
-import { useAddress, useConnect as useThirdWebConnect, metamaskWallet } from '@thirdweb-dev/react';
 import { useAtomValue } from 'jotai';
 import { addressAtom, connectedAccountAtom } from 'core/atoms';
-import { useActiveAccount } from 'thirdweb/react';
+import { useAccount } from 'wagmi';
 
 interface Props {
   title: string;
@@ -25,7 +24,7 @@ interface Props {
 
 export default function WalletInput({ title, value, setValue, hideTitle = false }: Props) {
   const connectedAccount = useAtomValue(connectedAccountAtom);
-  const ethAddressFromWallet = useActiveAccount()?.address;
+  const ethAddressFromWallet = useAccount().address;
 
  
 

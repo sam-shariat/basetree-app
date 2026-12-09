@@ -1,37 +1,14 @@
-import {
-  Button,
-  Stack,
-  Flex,
-  Box,
-  useMediaQuery,
-  Accordion,
-  AccordionButton,
-  AccordionItem,
-  AccordionPanel,
-  AccordionIcon,
-  useColorMode,
-  Text,
-  Badge,
-  useColorModeValue,
-} from "@chakra-ui/react";
+import { useRef } from "react";
+import { Box, Button, Flex, HStack, Stack, Text } from "@chakra-ui/react";
 import { Avatar } from "components/Profile";
 import {
   avatarAtom,
-  avatarNftAtom,
   avatarShapeAtom,
-  avatarSizeAtom,
   editingAvatarAtom,
   editingAvatarFileAtom,
-  jsonAtom,
-  nameAtom,
-  nftJsonAtom,
 } from "core/atoms";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useState } from "react";
 import AddNFTAvatar from "./AddNFTAvatar";
-import SelectOptionButton from "./SelectOptionButton";
-import SelectOption from "./SelectOption";
-import { capFirstLetter } from "@/core/utils";
 
 interface Props {
   onClick?: () => void;
@@ -39,135 +16,122 @@ interface Props {
 }
 
 export default function EditAvatar({ onClick, saveButton = false }: Props) {
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const { colorMode } = useColorMode();
-  const name = useAtomValue(nameAtom);
-  const [avatarShape, setAvatarShape] = useAtom(avatarShapeAtom);
-  const [avatarSize, setAvatarSize] = useAtom(avatarSizeAtom);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarShape = useAtomValue(avatarShapeAtom);
   const [avatar, setAvatar] = useAtom(avatarAtom);
   const setEditingAvatar = useSetAtom(editingAvatarAtom);
   const setEditingAvatarFile = useSetAtom(editingAvatarFileAtom);
-  const [notMobile] = useMediaQuery("(min-width: 992px)");
 
-  function buildFileSelector() {
-    if (process.browser) {
-      const fileSelector = document.createElement("input");
-      fileSelector.type = "file";
-      fileSelector.multiple = false;
-      fileSelector.onchange = async (e: any) => {
-        setEditingAvatar(URL.createObjectURL(e.target.files[0]));
-        setEditingAvatarFile(e.target.files[0]);
-        //sendproFileToIPFS(e.target.files[0]);
-      };
-      fileSelector.accept = "image/x-png,image/gif,image/jpeg";
-      return fileSelector;
-    }
-  }
-
-  const imageFileSelect = buildFileSelector();
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setEditingAvatar(URL.createObjectURL(file));
+    setEditingAvatarFile(file);
+    e.target.value = "";
+  };
 
   return (
-    <Accordion
-      allowToggle
-      allowMultiple={false}
-      defaultIndex={!avatar ? [0] : undefined}
-      borderRadius={10}
-      minWidth={"100%"}
-      size="lg"
+    <Box
+      p={5}
+      rounded="14px"
+      bg="var(--bt-surface)"
+      border="1px solid var(--bt-border)"
+      w="100%"
       className="avatar"
-      backgroundColor={
-        colorMode === "dark" ? "whiteAlpha.100" : "blackAlpha.100"
-      }
-      display={"flex"}
     >
-      <AccordionItem border={0} borderRadius={10} width={"100%"}>
-        <AccordionButton
-          minWidth={"100%"}
-          as={Button}
-          size="lg"
-          _expanded={{ bgColor: "blackAlpha.50" }}
-        >
-          <Flex
-            gap={2}
-            alignItems={"center"}
-            textAlign="left"
-            width={notMobile ? "100%" : "100%"}
-          >
-            <Text fontWeight={"bold"} display={"flex"} flex={1} fontSize={"xl"}>
-              Avatar Image
-            </Text>
-            <AccordionIcon />
-          </Flex>
-        </AccordionButton>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+        style={{ display: "none" }}
+        onChange={handleFileChange}
+      />
 
-        <AccordionPanel
-          py={4}
-          minWidth="100%"
-          gap={4}
-          display={"flex"}
-          flexDir={"column"}
+      <Stack spacing={4}>
+        <Text
+          fontFamily="mono"
+          fontSize="11px"
+          textTransform="uppercase"
+          letterSpacing="0.08em"
+          color="var(--bt-ink-muted)"
         >
-          <Flex
-            gap={[3, 4, 6]}
-            alignItems={["center"]}
-            className="avatar"
-            rounded={"lg"}
-            justify={"space-between"}
-            w={"100%"}
-            minH={"140px"}
-          >
-            <Box w={["92px", "104px"]} key={avatar}>
+          Avatar
+        </Text>
+
+        <Flex
+          direction={["column", "row"]}
+          align={["flex-start", "center"]}
+          justify="space-between"
+          gap={4}
+        >
+          <HStack spacing={4}>
+            <Box w="72px" h="72px" flexShrink={0} key={avatar}>
               <Avatar
-                maxH={"104"}
+                maxH="72px"
+                my={0}
                 url={avatar}
                 shape={avatarShape}
                 nodrag
                 noanimate
               />
             </Box>
-            <Stack gap={3}>
-              <AddNFTAvatar defaultType="avatar" />
-              <Button
-                isLoading={avatarUploading}
-                rounded={"xl"}
-                variant={"pop"}
-                colorScheme={colorMode === "light" ? "dark" : "light"}
-                onClick={() =>
-                  imageFileSelect !== undefined && imageFileSelect.click()
-                }
-              >
-                Upload
-              </Button>
+            <Stack spacing={0.5}>
+              <Text fontSize="14px" fontWeight="600" color="var(--bt-ink)">
+                Profile image
+              </Text>
+              <Text fontSize="13px" color="var(--bt-ink-muted)">
+                PNG, JPG, GIF, or SVG up to 5 MB. Stored on IPFS.
+              </Text>
             </Stack>
-            {saveButton && (
+          </HStack>
+
+          <HStack spacing={2} flexWrap="wrap">
+            <Button
+              h="38px"
+              px={4}
+              rounded="9px"
+              bg="var(--bt-accent)"
+              color="#FFFFFF"
+              fontSize="13.5px"
+              fontWeight="600"
+              _hover={{ bg: "var(--bt-accent-hover)" }}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Upload Image
+            </Button>
+            <AddNFTAvatar defaultType="avatar" />
+            {avatar && (
               <Button
-                onClick={onClick}
-                bgGradient={useColorModeValue(
-                  "linear(to-r, var(--base1), var(--base2))",
-                  "linear(to-r, var(--base2), var(--blue2))"
-                )}
-                _hover={{
-                  bgGradient: useColorModeValue(
-                    "linear(to-r, var(--base0), var(--blue0))",
-                    "linear(to-r, var(--base0), var(--blue0))"
-                  ),
-                }}
-                color={"white"}
-                isDisabled={avatar === ""}
-                display={["flex", "flex"]}
-                variant={"outline"}
-                flexDirection={"column"}
-                gap={2}
-                height={"88px"}
+                h="38px"
+                px={3}
+                rounded="9px"
+                bg="var(--bt-bg)"
+                color="var(--bt-ink-muted)"
+                border="1px solid var(--bt-border)"
+                fontSize="13px"
+                _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
+                onClick={() => setAvatar("")}
               >
-                <Text>Save</Text>
-                <Text>Avatar</Text>
+                Clear
               </Button>
             )}
-          </Flex>
-          
-        </AccordionPanel>
-      </AccordionItem>
-    </Accordion>
+            {saveButton && onClick && (
+              <Button
+                onClick={onClick}
+                h="38px"
+                px={4}
+                rounded="9px"
+                bg="var(--bt-surface-2)"
+                color="var(--bt-ink)"
+                isDisabled={!avatar}
+                fontSize="13px"
+              >
+                Save Avatar
+              </Button>
+            )}
+          </HStack>
+        </Flex>
+      </Stack>
+    </Box>
   );
 }

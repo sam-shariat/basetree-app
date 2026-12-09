@@ -14,13 +14,13 @@ import NextLink from "next/link";
 import { LinkIcon, Logo } from "components/logos";
 import { chainAtom, colorModeAtom, nameAtom } from "core/atoms";
 import { useAtom, useAtomValue } from "jotai";
-import { base } from "thirdweb/chains";
+import { base } from "wagmi/chains";
 
 export default function ManageHeader() {
   const name = useAtomValue(nameAtom);
   const [notMobile] = useMediaQuery("(min-width: 992px)");
   const chain = useAtomValue(chainAtom);
-  const isMainnet = chain === base;
+  const isMainnet = !chain || chain.id === base.id;
   return (
     <Flex gap={2} justify={"space-between"} align={"center"} mb={2}>
       <NextLink href="/names" passHref>

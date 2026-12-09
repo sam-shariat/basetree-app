@@ -1,13 +1,11 @@
 import {
+  Box,
   Button,
-  ButtonGroup,
   Center,
   Collapse,
   Flex,
-  IconButton,
   Text,
   useDisclosure,
-  useMediaQuery,
 } from "@chakra-ui/react";
 import { buttonBgColorAtom, roundAtom, variantAtom } from "core/atoms";
 import { BG_COLORS, BG_COLORS_SAMPLE } from "core/utils/constants";
@@ -61,22 +59,32 @@ export default function SelectColor({
 
       {withTitle && (
         <Button
-          size="lg"
+          h="46px"
           px={4}
           onClick={isOpen ? onClose : onOpen}
-          width={"100%"}
-         // @ts-ignore 
+          width="100%"
+          // @ts-ignore
           ref={refContainer}
-          roundedBottom={bottom ? 'lg' : 'none'}
-          roundedTop={top ? 'lg' : 'none'}
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+          borderTopWidth={top ? "1px" : "0px"}
+          roundedBottom={bottom ? "10px" : "0px"}
+          roundedTop={top ? "10px" : "0px"}
           justifyContent="space-between"
+          fontWeight="500"
+          color="var(--bt-ink)"
+          _hover={{ bg: "var(--bt-surface-2)" }}
         >
-          <Text fontSize={"lg"}>{title}</Text>
-          <IconButton
-            size={"sm"}
-            aria-label="bg-color-picker"
+          <Text fontSize="14px">{title}</Text>
+          <Box
+            as="span"
+            w="24px"
+            h="24px"
+            rounded="6px"
+            border="1px solid rgba(255,255,255,0.22)"
             bg={value}
-          ></IconButton>
+            flexShrink={0}
+          />
         </Button>
       )}
       <Collapse startingHeight={0} in={withTitle ? isOpen : true}>

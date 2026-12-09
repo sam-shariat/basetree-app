@@ -1,78 +1,70 @@
-import {
-  Button,
-  Text,
-  IconButton,
-  SimpleGrid,
-  Accordion,
-  AccordionItem,
-  AccordionButton,
-  AccordionPanel,
-  useColorMode,
-} from '@chakra-ui/react';
-import React, { useEffect } from 'react';
-import { useAtom, useAtomValue } from 'jotai';
-import { variantAtom, buttonBgColorAtom, lightModeAtom, roundAtom } from 'core/atoms';
-import { RiCheckDoubleLine, RiCheckLine } from 'react-icons/ri';
-import { BG_COLORS, BUTTON_BG_COLORS, BUTTON_ROUNDS, BUTTON_VARIANTS } from 'core/utils/constants';
+import { Box, Button, Flex, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import React from "react";
+import { useAtom } from "jotai";
+import { variantAtom, buttonBgColorAtom, roundAtom } from "core/atoms";
+import { RiCheckLine } from "react-icons/ri";
+import { BUTTON_ROUNDS } from "core/utils/constants";
+
+const ROUND_LABELS: Record<string, string> = {
+  none: "Sharp",
+  md: "Medium",
+  lg: "Rounded",
+  full: "Pill",
+};
 
 export default function ButtonRoundPicker() {
-  const { colorMode } = useColorMode();
-  const [buttonBgColor, setButtonBgColor] = useAtom(buttonBgColorAtom);
-  const lightMode = useColorMode().colorMode === 'light';
+  const [buttonBgColor] = useAtom(buttonBgColorAtom);
   const [round, setRound] = useAtom(roundAtom);
-  const [variant, setVariant] = useAtom(variantAtom);
+  const [variant] = useAtom(variantAtom);
 
   return (
-    <>
-      <Accordion
-        allowToggle
-        allowMultiple={false}
-        borderRadius={0}
-        size="lg"
-        display={'flex'}
-        flexGrow={1}>
-        <AccordionItem border={0} borderRadius={0} width={'100%'}>
-          <AccordionButton
-            as={Button}
-            height={['44px','52px']}
-            _expanded={{ bgColor: lightMode ? BG_COLORS[4].color : BG_COLORS[2].color }}
-            _hover={{ bgColor: lightMode ? BG_COLORS[4].color : BG_COLORS[2].color }}
-            px={4}
-            variant="solid"
-            borderRadius={0}
-            width={'100%'}
-            justifyContent="space-between">
-            <Text fontSize={'lg'}>Button Shape</Text>
-            <IconButton
-              size={'sm'}
-              aria-label="bg-color-picker"
+    <Stack spacing={2.5} pt={4} borderTop="1px solid var(--bt-border)">
+      <Flex align="center" justify="space-between">
+        <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
+          Button Radius
+        </Text>
+        <Box
+          as="span"
+          px={2}
+          py={0.5}
+          fontFamily="mono"
+          fontSize="11px"
+          color="var(--bt-ink-muted)"
+          bg="var(--bt-bg)"
+          border="1px solid var(--bt-border)"
+          rounded={round}
+        >
+          {ROUND_LABELS[round] || round}
+        </Box>
+      </Flex>
+      <SimpleGrid columns={4} gap={2}>
+        {BUTTON_ROUNDS.map((_round) => {
+          const active = round === _round;
+          return (
+            <Button
+              key={`button-round-${_round}`}
+              size="sm"
+              h="38px"
+              onClick={() => setRound(_round)}
               colorScheme={buttonBgColor}
+              color={
+                buttonBgColor === "dark" && variant !== "outline"
+                  ? "white"
+                  : undefined
+              }
               variant={variant}
-              rounded={round}></IconButton>
-          </AccordionButton>
-          <AccordionPanel py={4} bgColor={lightMode ? BG_COLORS[4].color : BG_COLORS[2].color}>
-
-          <SimpleGrid columns={[3]} gap={2}>
-              {BUTTON_ROUNDS.map((_round) => (
-                <Button
-                  key={`button-round-${_round}-${lightMode}`}
-                  aria-label="button-round-picker"
-                  onClick={() => {
-                    setRound(_round);
-                  }}
-                  colorScheme={buttonBgColor}
-                  color={buttonBgColor === 'dark' && variant !== 'outline' ? 'white' : undefined}
-                  variant={variant}
-                  rounded={_round}>
-                  {_round}
-                  {round === _round && <RiCheckLine size={24} />}
-                </Button>
-              ))}
-            </SimpleGrid>
-
-          </AccordionPanel>
-        </AccordionItem>
-      </Accordion>
-    </>
+              rounded={_round}
+              outline={active ? "2px solid var(--bt-accent)" : "none"}
+              outlineOffset="2px"
+              fontSize="xs"
+              gap={1}
+            >
+              {ROUND_LABELS[_round] || _round}
+              {active && <RiCheckLine size={14} />}
+            </Button>
+          );
+        })}
+      </SimpleGrid>
+    </Stack>
   );
 }
