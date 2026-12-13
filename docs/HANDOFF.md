@@ -1,5 +1,13 @@
 # Handoff — BaseTree
 
+## Verified Task — Pinata PDF Upload Authentication
+
+- [x] Update PDF/file and JSON uploads to Pinata's current public Files API, keep JWT server-only, and return safe, actionable configuration/authentication errors. Implemented on `fix/pinata-public-uploads`; verified with the newly configured server-only JWT.
+- [x] Add automated upload handler tests for multipart requests, response mapping, invalid credentials/input, size limits, and upstream failures; `npm test` passes 35/35 and `npx tsc --noEmit` exits 0.
+- [x] Restart local server with updated `.env`; verify real PDF and JSON uploads (both HTTP 200), PDF retrieval through `/api/ipfs/<cid>` (HTTP 200, `application/pdf`, all 599 bytes match), and Studio `/name/basetree.base.eth` (HTTP 200). PDF CID: `bafkreierfhrvsk6xit3tctbb3tkavqcsilsomvffh4auow7kxq2bc3qvwu`. No UI/layout changes; visual/mobile QA and wallet-connected Studio interaction were not performed. Changes remain local and uncommitted; deployment not performed.
+
+Task spec: [pinata-public-uploads.md](tasks/pinata-public-uploads.md).
+
 ## Production Infrastructure (Live)
 
 - **Vercel Production:** `https://basetree-app-iota.vercel.app` (project `venom-ids-projects/basetree-app`, Node 22.x, Next.js 15.5.29, Vercel Web Analytics enabled & active via `@vercel/analytics@2.0.1`).

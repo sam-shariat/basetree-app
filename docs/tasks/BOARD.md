@@ -12,6 +12,9 @@ Tracks the 5 AI-native Base Grant features + related Studio polish tasks. Execut
 | 06 | **BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** | P1 | `done` | Sustainable On-Chain Revenue + Builder Code | [06-pro-subscriptions-and-ai-metering.md](./06-pro-subscriptions-and-ai-metering.md) |
 
 ## Task Execution Checklist (Per Task)
+
+Additional maintenance: **Pinata PDF upload authentication / public Files API** — `verified_local`; [spec](./pinata-public-uploads.md). Real PDF/JSON uploads and PDF byte-for-byte gateway retrieval pass with server-only `PINATA_JWT`; uncommitted, not deployed.
+
 1. Move status in this table from `planned` → `in_progress` and add sub-steps to `docs/HANDOFF.md`.
 2. Build core logic + UI + polish on related Studio/Profile sections.
 3. Add automated unit/API tests (`*.test.ts`) covering happy paths and edge/security cases.
