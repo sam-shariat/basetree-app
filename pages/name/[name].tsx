@@ -684,6 +684,7 @@ const ManagePage: NextPage = () => {
         dataSuffix: BASE_BUILDER_DATA_SUFFIX,
       });
 
+      if (activeScope.current !== publishingScope) return;
       if (!transactionHash) {
         setIsSaving(false);
         return;
@@ -738,6 +739,7 @@ const ManagePage: NextPage = () => {
         });
       }
     } catch (e: any) {
+      if (activeScope.current !== publishingScope) return;
       console.error("saveProfile error:", e);
       const reason =
         e?.shortMessage ||
@@ -747,7 +749,7 @@ const ManagePage: NextPage = () => {
       toast.closeAll();
       toast({
         status: "error",
-        title: "Save failed",
+        title: "Publication failed",
         description: String(reason).slice(0, 220),
         duration: 8000,
         isClosable: true,
@@ -767,6 +769,8 @@ const ManagePage: NextPage = () => {
 
   useEffect(() => {
     setJson(undefined);
+    setIsSaving(false);
+    setIsConfirming(false);
     setLinksState([]);
     setError("");
   }, [domainName, effectiveAccount]);
@@ -793,6 +797,7 @@ const ManagePage: NextPage = () => {
               addresses.PublicResolver as `0x${string}`
             );
 
+            if (cancelled || activeScope.current !== loadingScope) return;
             if (_subgraphRecords) {
               subgraphRecords = {
                 texts: [
@@ -1018,6 +1023,7 @@ const ManagePage: NextPage = () => {
               domainName,
               effectiveAccount
             );
+            if (cancelled || activeScope.current !== loadingScope) return;
             _owner = ownership.nftOwner ?? ownership.registryOwner ?? ownership.resolvedAddress;
             _manager = ownership.registryOwner ?? ownership.nftOwner;
             _canManage = ownership.canManage;
@@ -1036,6 +1042,7 @@ const ManagePage: NextPage = () => {
               },
             });
 
+            if (cancelled || activeScope.current !== loadingScope) return;
             if (nfts.length === 0) {
               setError(
                 `${domainName} doesn't exist, yet! If you have registered this domain, please reload in a few minutes.`
@@ -1058,6 +1065,7 @@ const ManagePage: NextPage = () => {
             name: domainName,
           };
 
+          if (cancelled || activeScope.current !== loadingScope) return;
           if (!_canManage) {
             setError(
               `You (${truncAddress(
@@ -1150,6 +1158,7 @@ const ManagePage: NextPage = () => {
           setIsLoading(false);
           setIsLoaded(true);
         } catch (error: any) {
+          if (cancelled || activeScope.current !== loadingScope) return;
           // console.log('error fetching nft', error);
           // console.log("retries : " + retries)
           if (

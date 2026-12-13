@@ -40,3 +40,5 @@ Existing profiles render and serialize without loss, reorder cannot change block
 - Remaining verification limits: no actual owner-wallet signing/model turn, smart-wallet live chain check, pointer/touch drag gesture, or on-chain publication was executed; signature variants/publication conflicts are covered with automated dependency tests. The visual canvas and gesture-specific QA belong to task 08. No private keys were requested or used outside a deterministic public test account; no deployment performed.
 
 Production-build route verification also passes: Studio `/name/basetree.base.eth` and public `/jesse.base.eth` return HTTP 200; unsigned `/api/ai/studio-assist` returns HTTP 403.
+
+Review checkpoint: [draft PR #20](https://github.com/sam-shariat/basetree-app/pull/20), not merged or deployed. Follow-up review hardened late load/publication callbacks so a switched account/domain cannot receive another scope's results or errors.
