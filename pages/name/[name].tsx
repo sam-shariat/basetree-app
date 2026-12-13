@@ -1,6 +1,9 @@
+import { assertPublishedTextBaseline } from "core/lib/studio/publication";
+import StudioDraftControls from "components/studio/StudioDraftControls";
+import { blockContentKey, importBlocks, importLegacyBlocks, serializeBlocks, encodedJsonBytes, blockValidationErrors } from "core/lib/blocks/model";
 import type { NextPage } from "next";
 import Head from "next/head";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/router";
 import {
   useMediaQuery,
@@ -261,6 +264,10 @@ const ManagePage: NextPage = () => {
     setHasMounted(true);
   }, []);
   const effectiveAccount = accountAddress || connectedAccount;
+  const currentScope = `${domainName}:${effectiveAccount.toLowerCase()}`;
+  const publishedTexts = useRef(new Map<string, string>());
+  const activeScope = useRef(currentScope);
+  activeScope.current = currentScope;
   const effectiveConnected = Boolean(
     (wagmiConnected && accountAddress) || (isConnected && connectedAccount)
   );
@@ -326,7 +333,7 @@ const ManagePage: NextPage = () => {
       subtitle: subtitle,
       avatar: avatar,
       bio: bio,
-      links: links,
+      links: serializeBlocks(importBlocks(links)),
       skills: skills,
       wallets: walletsObj,
       socials: socialsObj,
@@ -346,7 +353,7 @@ const ManagePage: NextPage = () => {
       draft.wallets || {}
     );
     const linksChanged =
-      JSON.stringify(json.links || []) !== JSON.stringify(draft.links || []);
+      blockContentKey(json.links || []) !== blockContentKey(draft.links || []);
     const aiChanged =
       JSON.stringify(normalizeAiConfig(json.aiConfig)) !==
       JSON.stringify(normalizeAiConfig(draft.aiConfig));
@@ -398,8 +405,9 @@ const ManagePage: NextPage = () => {
     font,
   ]);
 
-  const discardChanges = () => {
-    if (!json) return;
+  const restoreDraftProfile = (profile: any) => {
+    if (!profile || profile.name !== domainName) return;
+    const json = profile;
     const s = { ...DEFAULT_STYLES, ...(json.styles || {}) };
     setTitle(json.title || "");
     setSubtitle(json.subtitle || "");
@@ -430,7 +438,6 @@ const ManagePage: NextPage = () => {
     setVariant(s.variant ?? BUTTON_VARIANTS[3]);
     setFont(s.font ?? FONTS[0]);
     const restoredLinks = Array.isArray(json.links) ? [...json.links] : [];
-    setLinksArray(restoredLinks);
     setLinksState(restoredLinks);
     const restoredSocials = Object.entries(json.socials || {})
       .filter(([, val]) => Boolean(val))
@@ -440,12 +447,10 @@ const ManagePage: NextPage = () => {
       .filter(([, val]) => Boolean(val))
       .map(([key, value]) => ({ key, value: String(value) }));
     setWalletsArray(restoredWallets);
-    toast({
-      status: "info",
-      title: "Changes discarded",
-      description: "Restored to your last saved on-chain state.",
-      duration: 2500,
-    });
+  };
+  const discardChanges = () => {
+    restoreDraftProfile(json);
+    toast({ status: "info", title: "Changes discarded", description: "Restored the last published page.", duration: 2500 });
   };
 
   async function saveProfile() {
@@ -460,6 +465,11 @@ const ManagePage: NextPage = () => {
       return;
     }
 
+    const blockErrors = blockValidationErrors(links);
+    if (blockErrors.length) {
+      toast({ status: "warning", title: "Check your content before publishing", description: blockErrors[0], duration: 6000 });
+      return;
+    }
     setIsSaving(true);
     toast({
       status: "loading",
@@ -469,6 +479,8 @@ const ManagePage: NextPage = () => {
       isClosable: true,
     });
 
+    const publishingScope = currentScope;
+    const expectedTextBaseline = new Map(publishedTexts.current);
     const newProfileData = getJson();
     const currentProfileData = json;
 
@@ -499,8 +511,8 @@ const ManagePage: NextPage = () => {
       deletedRecords.length === 0 &&
       changedCoins.length === 0 &&
       deletedCoins.length === 0 &&
-      JSON.stringify(currentProfileData.links) ===
-        JSON.stringify(newProfileData.links) &&
+      blockContentKey(currentProfileData.links || []) ===
+        blockContentKey(newProfileData.links || []) &&
       !aiConfigChanged &&
       !walletsRecordChanged
     ) {
@@ -522,13 +534,13 @@ const ManagePage: NextPage = () => {
     );
 
     if (
-      JSON.stringify(currentProfileData.links) !==
-      JSON.stringify(newProfileData.links)
+      blockContentKey(currentProfileData.links || []) !==
+      blockContentKey(newProfileData.links || [])
     ) {
       let __links = JSON.stringify(newProfileData.links);
       // Base L2 calldata is very cheap; keep typical link lists (< 3.5 KB) directly on-chain
       // and only overflow large link payloads to IPFS via /api/upload
-      if (__links.length > 3500) {
+      if (encodedJsonBytes(newProfileData.links) > 3500) {
         toast.closeAll();
         toast({
           title: "Uploading links to IPFS",
@@ -661,6 +673,8 @@ const ManagePage: NextPage = () => {
         ? await getBasenameResolver(domainName)
         : (addresses.PublicResolver as `0x${string}`);
 
+      await assertPublishedTextBaseline(_texts, expectedTextBaseline, key => getBasenameText(domainName, key, targetResolver));
+      if (activeScope.current !== publishingScope) throw new Error("The connected wallet or page changed. Review the current draft before publishing.");
       const transactionHash = await writeContractAsync({
         address: targetResolver,
         abi: PublicResolverAbi,
@@ -694,13 +708,20 @@ const ManagePage: NextPage = () => {
             hash: transactionHash,
           });
 
+      if (activeScope.current !== publishingScope) return;
       if (receipt.status === "success") {
+        const confirmedTexts = await Promise.all(_texts.map(async record => ({ key: record.key, value: await getBasenameText(domainName, record.key, targetResolver) })));
+        if (confirmedTexts.some((record, index) => (record.value || "") !== _texts[index].value)) {
+          throw new Error("Transaction confirmed, but updated records are not visible yet. Keep your draft and reload before trying another publication.");
+        }
+        if (activeScope.current !== publishingScope) return;
+        for (const record of _texts) publishedTexts.current.set(record.key, record.value);
         setJson(newProfileData);
         setSocialRecords(_socials.join(","));
         toast.closeAll();
         toast({
           status: "success",
-          title: "Profile saved on-chain",
+          title: "Page published",
           description: `${domainName} was updated in a single Base transaction.`,
           duration: 6000,
           isClosable: true,
@@ -746,10 +767,13 @@ const ManagePage: NextPage = () => {
 
   useEffect(() => {
     setJson(undefined);
+    setLinksState([]);
     setError("");
   }, [domainName, effectiveAccount]);
 
   useEffect(() => {
+    const loadingScope = currentScope;
+    let cancelled = false;
     async function getProfileJson() {
       if (effectiveAccount && effectiveConnected && domainName) {
         try {
@@ -1047,16 +1071,20 @@ const ManagePage: NextPage = () => {
           } else {
             setError("");
           }
+          if (cancelled || activeScope.current !== loadingScope) return;
           setNftJson(nftJson);
           //console.log(nftJson);
 
+          publishedTexts.current = new Map(textRecords.map((record: any) => [record.key, String(record.value || "")]));
+          const loadedBlocks = importLegacyBlocks(_links);
+          setLinksState(loadedBlocks);
           setJson({
             name: domainName,
             title: _title,
             subtitle: _subtitle,
             avatar: _avatar,
             bio: _bio,
-            links: _links,
+            links: loadedBlocks,
             skills: _skills,
             passport: _passport,
             wallets: _wallets,
@@ -1168,6 +1196,7 @@ const ManagePage: NextPage = () => {
       }
     }
     getProfileJson();
+    return () => { cancelled = true; };
   }, [effectiveAccount, effectiveConnected, network, nftContract, domainName]);
 
   return (
@@ -1399,7 +1428,7 @@ const ManagePage: NextPage = () => {
                           : "var(--bt-surface-2)",
                     }}
                   >
-                    {unsavedCount > 0 ? "Save on-chain" : "Saved"}
+                    {unsavedCount > 0 ? "Publish" : "Published"}
                   </Button>
                 </>
               )}
@@ -1467,6 +1496,13 @@ const ManagePage: NextPage = () => {
                 bg="var(--bt-bg)"
                 minH={0}
               >
+                <StudioDraftControls
+                  key={`${isMainnet ? 8453 : 84532}:${domainName}:${effectiveAccount.toLowerCase()}`}
+                  scope={`${isMainnet ? 8453 : 84532}:${domainName}:${effectiveAccount.toLowerCase()}`}
+                  draft={getJson()}
+                  published={json}
+                  restore={restoreDraftProfile}
+                />
                 <Tabs
                   variant="unstyled"
                   display="flex"

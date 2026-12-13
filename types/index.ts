@@ -72,6 +72,7 @@ export interface Styles {
 }
 
 export interface CustomLink {
+  id?: string;
   type: string;
   title: string;
   url: string;

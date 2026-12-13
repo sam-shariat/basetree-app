@@ -1,5 +1,22 @@
 # Handoff — BaseTree
 
+## Verified Local Implementation — Task 07 Studio Draft Foundation
+
+- [x] Add lossless block registry/adapters, stable IDs, safe full-tree rich-text parsing, shared link validation and ID-based atomic operations with automated fixtures.
+- [x] Integrate one canonical block list and full-profile history into the existing editor: controlled fields without per-block Save, scoped/versioned recovery/export, isolated public block rendering, fixed publication snapshots and text-record conflict detection/reload.
+- [x] Authenticate owner assistance before quota consumption with content/name/chain-bound expiring per-request wallet proofs. Current manager permission and smart-wallet-capable Base signature verification are checked; Redis atomically rejects nonce replay and fails closed in production. Unique proposal IDs and signed-request status added.
+- [x] Verify 57/57 tests, `npx tsc --noEmit`, production build, Studio/public profile HTTP 200, unsigned and signed-non-owner assistance HTTP 403, and live Redis replay rejection. 1440px/390px browser fixture passes recovery/input/undo/redo/ID-preserving movement/persistence/export with zero overflow or uncaught page errors. Temporary QA routes removed before build.
+
+Task: [07-studio-draft-foundation.md](tasks/07-studio-draft-foundation.md). Branch: `feat/studio-draft-foundation`; ready for review, not deployed. Remaining real-world checks: owner-wallet/model turn and an explicitly confirmed on-chain publication. Pointer/touch dragging and the visual canvas are task 08; tasks 08–11 remain planned. Upload authorization is designed but not enforced until matching asset clients are integrated.
+
+## Completed Planning — Consumer Studio Builder & Agent Editing
+
+- [x] Review existing block editing, ordering, upload, publishing, preview, and agent proposal paths; evidence and code-review limitations recorded in the master plan.
+- [x] Write consumer interaction/design direction, tokens/type system, desktop/mobile canvas and inspector flows using frontend-design and design-taste-frontend guidance.
+- [x] Define shared block/draft architecture, authenticated/revision-aware agent editing, published-only discovery, phased rollout, test gates and acceptance criteria. Tasks 07–11 registered as `planned`, with individual specs.
+
+Planning is complete; task 07 is now implemented and verified locally. Documentation links and `git diff --check` pass; existing baseline remains 36/36 tests, `npx tsc --noEmit` exit 0, and Studio HTTP 200. No visual/mobile or authenticated wallet/agent testing performed in this review; no new product code. Branch: `docs/studio-builder-plan`. Spec: [studio-builder-and-agent-plan.md](tasks/studio-builder-and-agent-plan.md).
+
 ## Verified Task — basetree.app Canonical Domain & Release
 
 - [x] Update canonical defaults, public links/metadata, sitemap/robots/manifest, template links, environment example, and engineering docs to `https://basetree.app`.

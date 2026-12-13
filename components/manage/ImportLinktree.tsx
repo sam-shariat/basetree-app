@@ -173,7 +173,7 @@ export default function ImportLinktree() {
 
       if(importKeys.links){
         setLinks([...links,...data.links])
-        setLinksArray([...links,...data.links])
+
       }
 
       toast({

@@ -169,9 +169,8 @@ export default function AddLinkButton() {
       ...linksArray,
     ];
 
-    console.log(_newLinksArray);
+
     const _links = setOrderInCustomLinks(_newLinksArray);
-    setLinksArray(_links);
     setLinks(_links);
     //// console.log(_newLinksArray);
     setType("");
