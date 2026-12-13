@@ -37,7 +37,7 @@ Every feature, bug fix, or API change **must** ship with automated tests and end
 | **Always verify ERC-20 `decimals()` on-chain before transfer encoding.** | Never blindly trust third-party token search decimals when encoding `transfer` amounts (`PaymentModalContent.tsx`). Always read `decimals()` via `viem` / `wagmi` and display the truncated contract address. |
 | **Untrusted external data boundary.** | All external web search results, fetched profile links, X/Farcaster posts, GitHub events, NFT metadata, and custom webhook responses **must** be wrapped in `<untrusted_data source="...">...</untrusted_data>` (`core/lib/ai/tools/untrusted.ts`) and SSRF-checked via `validateSafePublicUrl`. |
 | **No secrets in git, logs, or responses.** | `.env` is strictly gitignored (`*.env`). Never log or echo API keys (`GEMINI_API_KEY`, `BASESCAN_API_KEY`, `PINATA_JWT`, etc.). |
-| **No expired domain URLs.** | Never hardcode `basetree.xyz`. Always derive canonical URLs from `SITE_URL` / `SITE_URL_SHORT` (`NEXT_PUBLIC_SITE_URL`, defaulting to `https://basetree.online`). |
+| **No expired domain URLs.** | Never hardcode `basetree.xyz`. Always derive canonical URLs from `SITE_URL` / `SITE_URL_SHORT` (`NEXT_PUBLIC_SITE_URL`, defaulting to `https://basetree.app`). |
 | **Direct Base L2Resolver reads.** | Use `getBasenameText` and `getBasenameAddress` in `core/lib/ens.ts` instead of `viem`'s `getEnsText` / `getEnsAddress` (which revert via `resolveWithGateways` on Base L2Resolver). |
 | **Never bypass git hooks or force-push `main`.** | Use scoped feature branches and clean PRs. Never use `--no-verify` unless explicitly requested by the user. |
 

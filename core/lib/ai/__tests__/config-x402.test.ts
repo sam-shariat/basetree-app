@@ -65,7 +65,7 @@ test("normalizeAiConfig preserves valid x402 USDC prices and strips negative/inv
     links: [],
     aiConfig: cfg,
   };
-  const card = buildBasenameAgentCard(snapshot, "https://basetree.online");
+  const card = buildBasenameAgentCard(snapshot, "https://basetree.app");
   assert.equal(card.capabilities.x402, true);
   const auditSkill = card.skills.find((s) => s.id === "paid-audit");
   assert.equal(auditSkill?.pricing?.protocol, "x402");

@@ -1,4 +1,4 @@
-import { BG_COLORS_SAMPLE } from "./constants";
+import { BG_COLORS_SAMPLE, SITE_URL } from "./constants";
 
 export const TEMPLATES = [
   {
@@ -368,7 +368,7 @@ export const TEMPLATES = [
       {
         type: "embed",
         title: "Project Demo",
-        url: "https://basetree.online/base",
+        url: `${SITE_URL}base`,
         image: "",
         content: "",
         styles: {

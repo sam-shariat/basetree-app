@@ -13,6 +13,8 @@ Tracks the 5 AI-native Base Grant features + related Studio polish tasks. Execut
 
 ## Task Execution Checklist (Per Task)
 
+Additional maintenance: **basetree.app canonical domain & release** — `in_progress`; [spec](./basetree-app-domain.md).
+
 Additional maintenance: **Pinata PDF upload authentication / public Files API** — `verified_local`; [spec](./pinata-public-uploads.md). Real PDF/JSON uploads and PDF byte-for-byte gateway retrieval pass with server-only `PINATA_JWT`; uncommitted, not deployed.
 
 1. Move status in this table from `planned` → `in_progress` and add sub-steps to `docs/HANDOFF.md`.

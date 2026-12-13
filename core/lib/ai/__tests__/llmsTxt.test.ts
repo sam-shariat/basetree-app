@@ -23,21 +23,21 @@ test("buildBasenameLlmsTxt formats identity, wallets, resolved social links & ma
       "com.twitter": "basetree_xyz",
       "xyz.farcaster": "basetree",
     },
-    links: [{ type: "simple link", title: "App", url: "https://basetree.online" }],
+    links: [{ type: "simple link", title: "App", url: "https://basetree.app" }],
     aiConfig: DEFAULT_AI_CONFIG,
   };
 
-  const md = buildBasenameLlmsTxt(snapshot, "https://basetree.online");
+  const md = buildBasenameLlmsTxt(snapshot, "https://basetree.app");
 
   assert.ok(md.includes("# BaseTree (basetree.base.eth)"));
   assert.ok(md.includes("https://x.com/basetree_xyz"));
   assert.ok(md.includes("https://warpcast.com/basetree"));
   assert.ok(md.includes("Solana: 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"));
   assert.ok(
-    md.includes("https://basetree.online/api/agent/basetree.base.eth/agent.json")
+    md.includes("https://basetree.app/api/agent/basetree.base.eth/agent.json")
   );
   assert.ok(
-    md.includes("https://basetree.online/api/agent/basetree.base.eth/mcp")
+    md.includes("https://basetree.app/api/agent/basetree.base.eth/mcp")
   );
   assert.equal(md.includes("basetree.xyz"), false);
 });
@@ -59,7 +59,7 @@ test("buildBasenameLlmsTxt handles minimal/empty profile gracefully", () => {
     aiConfig: DEFAULT_AI_CONFIG,
   };
 
-  const md = buildBasenameLlmsTxt(empty, "https://basetree.online");
+  const md = buildBasenameLlmsTxt(empty, "https://basetree.app");
   assert.ok(md.includes("# unclaimed (unclaimed.base.eth)"));
   assert.ok(md.includes("## Machine-Readable Agent Endpoints"));
 });

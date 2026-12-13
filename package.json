@@ -128,7 +128,7 @@
     "@types/react": "^17.0.38",
     "@types/react-dom": "17.0.25"
   },
-  "homepage": "https://basetree.online",
+  "homepage": "https://basetree.app",
   "author": "base-tree",
   "repository": "https://github.com/base-tree/base-tree-app"
 }

@@ -51,7 +51,7 @@ test("buildX402Challenge encodes Base 8453, canonical Base USDC, and 6-decimal a
   const challenge = buildX402Challenge({
     recipient: OWNER,
     amountUsdc: "0.25",
-    resource: "https://basetree.online/api/ai/chat?name=jesse.base.eth",
+    resource: "https://basetree.app/api/ai/chat?name=jesse.base.eth",
     description: "Unlock /audit",
     skillId: "s-1",
     skillCommand: "/audit",

@@ -79,7 +79,7 @@ export interface BasenameAgentCard {
 }
 
 function cleanOrigin(rawOrigin?: string): string {
-  return (rawOrigin || process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.online")
+  return (rawOrigin || process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.app")
     .trim()
     .replace(/\/+$/, "");
 }
