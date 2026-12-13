@@ -13,9 +13,9 @@ Tracks the 5 AI-native Base Grant features + related Studio polish tasks. Execut
 
 ## Task Execution Checklist (Per Task)
 
-Additional maintenance: **basetree.app canonical domain & release** — `in_progress`; [spec](./basetree-app-domain.md).
+Additional maintenance: **basetree.app canonical domain & release** — `done`; [spec](./basetree-app-domain.md), [release PR #19](https://github.com/sam-shariat/basetree-app/pull/19). Code/build/local API verification complete; production URL override remains unverified.
 
-Additional maintenance: **Pinata PDF upload authentication / public Files API** — `verified_local`; [spec](./pinata-public-uploads.md). Real PDF/JSON uploads and PDF byte-for-byte gateway retrieval pass with server-only `PINATA_JWT`; uncommitted, not deployed.
+Additional maintenance: **Pinata PDF upload authentication / public Files API** — `done`; [spec](./pinata-public-uploads.md). Real PDF/JSON uploads and PDF byte-for-byte gateway retrieval pass with server-only `PINATA_JWT`; committed as `70680b3`, release tracked in PR #19; production verification pending.
 
 1. Move status in this table from `planned` → `in_progress` and add sub-steps to `docs/HANDOFF.md`.
 2. Build core logic + UI + polish on related Studio/Profile sections.

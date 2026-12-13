@@ -16,7 +16,7 @@ Run automated suite, `npx tsc --noEmit`, and production build. Verify local home
 All relevant checks pass; domain links updated; changes committed and pushed safely to remote `main`, with deployment/domain status recorded honestly.
 
 ## Status
-Verified locally; preparing release. Pinata fix already exists in commit `70680b3` on `fix/pinata-public-uploads`.
+Implementation complete and verified locally. Domain migration commit `0c91640` and Pinata fix `70680b3` are published through [release PR #19](https://github.com/sam-shariat/basetree-app/pull/19) targeting `main`. User authorized merging/pushing the release. GitHub records authoritative merge and deployment status.
 
 Validation: 36/36 tests pass, `npx tsc --noEmit` exits 0, production build and sitemap generation pass. Nine production routes/artifacts on localhost:3000 return HTTP 200: `/`, `/app`, `/names`, `/name/basetree.base.eth`, `/robots.txt`, `/sitemap.xml`, `/sitemap-0.xml`, `/manifest.json`, and `/.well-known/agent.json`. Homepage canonical metadata, discovery URL, manifest and sitemap/robots use the new origin. No UI/layout changes; visual/mobile QA not performed.
 

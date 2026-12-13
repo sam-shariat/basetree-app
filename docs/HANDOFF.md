@@ -1,10 +1,10 @@
 # Handoff — BaseTree
 
-## Active Task — basetree.app Canonical Domain & Release
+## Verified Task — basetree.app Canonical Domain & Release
 
 - [x] Update canonical defaults, public links/metadata, sitemap/robots/manifest, template links, environment example, and engineering docs to `https://basetree.app`.
 - [x] Verify 36/36 automated tests, `npx tsc --noEmit`, and `npm run build`; all pass. Nine local production routes/artifacts return HTTP 200; homepage canonical, agent discovery, sitemap/robots, and manifest use `basetree.app`. Public domain serves BaseTree through `www.basetree.app`. Vercel CLI cannot access the linked project/team; production environment value remains unverified. No layout changes; visual/mobile QA not performed.
-- [ ] Commit domain migration with the existing Pinata fix, merge safely into `main`, push, and verify remote/deployment status.
+- [x] Commit migration (`0c91640`) with existing Pinata fix (`70680b3`) and publish verified [release PR #19](https://github.com/sam-shariat/basetree-app/pull/19) targeting `main`; merge/release authorized by user. GitHub PR records authoritative merge/deployment status. Production Vercel environment could not be inspected with current CLI credentials.
 
 Task spec: [basetree-app-domain.md](tasks/basetree-app-domain.md).
 
@@ -12,7 +12,7 @@ Task spec: [basetree-app-domain.md](tasks/basetree-app-domain.md).
 
 - [x] Update PDF/file and JSON uploads to Pinata's current public Files API, keep JWT server-only, and return safe, actionable configuration/authentication errors. Implemented on `fix/pinata-public-uploads`; verified with the newly configured server-only JWT.
 - [x] Add automated upload handler tests for multipart requests, response mapping, invalid credentials/input, size limits, and upstream failures; `npm test` passes 35/35 and `npx tsc --noEmit` exits 0.
-- [x] Restart local server with updated `.env`; verify real PDF and JSON uploads (both HTTP 200), PDF retrieval through `/api/ipfs/<cid>` (HTTP 200, `application/pdf`, all 599 bytes match), and Studio `/name/basetree.base.eth` (HTTP 200). PDF CID: `bafkreierfhrvsk6xit3tctbb3tkavqcsilsomvffh4auow7kxq2bc3qvwu`. No UI/layout changes; visual/mobile QA and wallet-connected Studio interaction were not performed. Changes remain local and uncommitted; deployment not performed.
+- [x] Restart local server with updated `.env`; verify real PDF and JSON uploads (both HTTP 200), PDF retrieval through `/api/ipfs/<cid>` (HTTP 200, `application/pdf`, all 599 bytes match), and Studio `/name/basetree.base.eth` (HTTP 200). PDF CID: `bafkreierfhrvsk6xit3tctbb3tkavqcsilsomvffh4auow7kxq2bc3qvwu`. No UI/layout changes; visual/mobile QA and wallet-connected Studio interaction were not performed. Pinata fix committed as `70680b3`; release tracked in PR #19. Production upload not re-tested.
 
 Task spec: [pinata-public-uploads.md](tasks/pinata-public-uploads.md).
 
