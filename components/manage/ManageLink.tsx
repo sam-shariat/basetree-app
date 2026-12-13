@@ -1,3 +1,4 @@
+import { blockValidationErrors } from "core/lib/blocks/model";
 import {
   Box,
   IconButton,
@@ -39,7 +40,7 @@ import {
   OPENSEA_URL,
 } from "core/utils/constants";
 import { LinkIcon } from "components/logos";
-import { Styles } from "types";
+import { Styles, CustomLink } from "types";
 import NftLink from "components/Profile/NftLink";
 import { useAtom, useAtomValue } from "jotai";
 import SelectOptionButton from "./SelectOptionButton";
@@ -74,12 +75,12 @@ interface Props {
   type: string;
   title: string;
   url: string;
-  ind: number;
+  id: string;
   icon: JSX.Element;
   image?: string;
   content?: string;
   styles?: Styles;
-  setUrl?: any;
+  onChange: (id: string, patch: Partial<CustomLink>) => void;
   removeUrl?: any;
 }
 
@@ -91,20 +92,25 @@ export default function ManageLink({
   image,
   content,
   styles,
-  setUrl,
-  ind,
+  onChange,
+  id,
   removeUrl,
 }: Props) {
   const { colorMode } = useColorMode();
   const [notMobile] = useMediaQuery("(min-width: 800px)");
-  const [_title, setTitle] = useState(title);
-  const [_url, setURL] = useState(url);
-  const [_content, setContent] = useState(content);
-  const [_loadedContent, setLoadedContent] = useState(
-    content?.includes("ipfs://") ? undefined : content
-  );
-  const [_image, setImage] = useState(image);
-  const [_styles, setStyles] = useState(styles);
+  const _title = title || "";
+  const _url = url || "";
+  const _content = content;
+  const _image = image;
+  const _styles = styles;
+  const [hydratedContent, setHydratedContent] = useState<string>();
+  const _loadedContent = content?.startsWith("ipfs://") ? hydratedContent : content;
+  const setTitle = (value: string) => onChange(id, { title: value });
+  const setURL = (value: string) => onChange(id, { url: value });
+  const setContent = (value: string) => onChange(id, { content: value });
+  const setImage = (value: string) => onChange(id, { image: value });
+  const setStyles = (value: Styles) => onChange(id, { styles: value });
+  const setLoadedContent = setContent;
   const lineIcons = useAtomValue(useLineIconsAtom);
   const reg = AVAILABLE_LINKS.find((e) => e.type === type)?.reg ?? "";
 
@@ -117,7 +123,7 @@ export default function ManageLink({
         try {
           const result = await axios.get(gateway + cidPath);
           if (!cancelled && result.status === 200) {
-            setLoadedContent(result.data);
+            setHydratedContent(typeof result.data === "string" ? result.data : JSON.stringify(result.data));
             return;
           }
         } catch {
@@ -126,7 +132,8 @@ export default function ManageLink({
       }
     }
 
-    if (content?.includes("ipfs://")) {
+    if (content?.startsWith("ipfs://")) {
+      setHydratedContent(undefined);
       getContent();
     }
     return () => {
@@ -182,6 +189,7 @@ export default function ManageLink({
               </AccordionButton>
 
               <AccordionPanel pb={4} minWidth="100%">
+                {blockValidationErrors([{ type, title: _title, url: _url, image: _image || "", content: _content || "" }]).map(error => <Text key={error} role="alert" color="red.300" fontSize="13px">{error}</Text>)}
                 <Stack gap={4}>
                   <Input
                     size="lg"
@@ -328,7 +336,7 @@ export default function ManageLink({
 
                   {isExpanded && type.indexOf("text") >= 0 && (
                     <Textarea
-                      minWidth="xs"
+                      minW={0} w="100%"
                       my={4}
                       rows={5}
                       maxLength={500}
@@ -359,7 +367,7 @@ export default function ManageLink({
                       />
                     )}
 
-                  {isExpanded && _loadedContent && type.includes("block") && (
+                  {isExpanded && (!content?.startsWith("ipfs://") || _loadedContent) && type.includes("block") && (
                     <ManageBlock
                       title={_title}
                       type={type}
@@ -431,43 +439,9 @@ export default function ManageLink({
                       />
                     )}
 
-                  <Flex gap={2} width={"100%"}>
-                    <Button
-                      color="white"
-                      bgColor="var(--base1)"
-                      isDisabled={
-                        _url === url &&
-                        _title === title &&
-                        _image === image &&
-                        _loadedContent === content &&
-                        _styles === styles
-                      }
-                      onClick={() => {
-                        if (new RegExp(reg, "i").test(_url)) {
-                          setUrl(
-                            ind,
-                            _title,
-                            _url,
-                            _image,
-                            type === "block" || type === "token chart"
-                              ? _loadedContent
-                              : _content,
-                            _styles
-                          );
-                        } else {
-                          toast({
-                            status: "warning",
-                            title: "Invalid URL",
-                            description:
-                              "Please enter the url in the required format",
-                            duration: 3000,
-                          });
-                        }
-                      }}
-                    >
-                      Save
-                    </Button>
-                    <Button onClick={() => removeUrl(ind)}>Remove</Button>
+                  <Flex gap={2} width="100%" align="center" justify="space-between">
+                    <Text fontSize="12px" color="var(--bt-ink-muted)">Changes update your draft</Text>
+                    <Button onClick={() => removeUrl(id)}>Remove</Button>
                   </Flex>
                 </Stack>
               </AccordionPanel>

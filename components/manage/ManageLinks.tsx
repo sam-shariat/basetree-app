@@ -1,21 +1,18 @@
-import { Box, Flex, Stack, Text, useToast } from "@chakra-ui/react";
-import React, { useEffect, ReactNode } from "react";
+import { Box, Flex, Stack, Text } from "@chakra-ui/react";
+import React, { ReactNode } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { linksArrayAtom, linksAtom, useLineIconsAtom } from "core/atoms";
+import { linksAtom, useLineIconsAtom } from "core/atoms";
 import { LinkIcon } from "components/logos";
 import { SortableContainer, SortableElement } from "react-sortable-hoc";
-import { arrayMoveImmutable } from "array-move";
 import AddLinkButton from "./AddLinkButton";
 import ManageLink from "./ManageLink";
-import { arrayRemove, setOrderInCustomLinks } from "core/utils";
 import {
   CustomLink,
   SortableItemProps,
   SortableConProps,
-  Styles,
 } from "types";
 import { IPFS_IMAGE_URI } from "core/utils/constants";
-import useUploadJsonFile from "core/lib/hooks/use-upload";
+import { applyBlockOperations, importBlocks } from "core/lib/blocks/model";
 
 const SortableCon = SortableContainer<SortableConProps>(
   ({ children }: { children: ReactNode }) => (
@@ -44,96 +41,13 @@ interface Props {
 
 export default function ManageLinks({ json }: Props) {
   const useLineIcons = useAtomValue(useLineIconsAtom);
-  const [linksArray, setLinksArray] = useAtom(linksArrayAtom);
   const [links, setLinks] = useAtom(linksAtom);
-  const toast = useToast();
-  const { uploadJsonFile } = useUploadJsonFile();
-
-  const setEditedLinks = async (
-    index: number,
-    title: string,
-    url: string,
-    image: string,
-    content: string,
-    styles: Styles
-  ) => {
-    let __content = content;
-    if (content && content.length > 2000 && !content.startsWith("ipfs://")) {
-      toast({
-        title: "Uploading block content to IPFS",
-        status: "loading",
-        duration: null,
-        isClosable: false,
-      });
-      const uploadRes = await uploadJsonFile(
-        JSON.stringify(content),
-        title.replaceAll(" ", "-")
-      );
-      toast.closeAll();
-      if (uploadRes.error || !uploadRes.uri) {
-        toast({
-          title: "IPFS upload failed",
-          description:
-            uploadRes.error || "Could not upload large content to IPFS.",
-          status: "error",
-          duration: 6000,
-          isClosable: true,
-        });
-        return;
-      }
-      __content = uploadRes.uri;
-    }
-
-    const _newLinksArray = linksArray.map((item, ind) =>
-      ind === index
-        ? {
-            type: item.type,
-            title,
-            url,
-            image,
-            content: __content,
-            styles,
-          }
-        : item
-    );
-    setLinksArray(_newLinksArray);
-    setLinks(setOrderInCustomLinks([..._newLinksArray]));
+  const updateBlock = (id: string, patch: Partial<CustomLink>) => {
+    setLinks(previous => applyBlockOperations(importBlocks(previous), [{ type: "update", id, patch }]));
   };
-
-  const removeLink = (index: number) => {
-    const _newLinksArray = arrayRemove(linksArray, index);
-    const updatedLinksArray = _newLinksArray.map(
-      (link: CustomLink, idx: number) => ({
-        ...link,
-        styles: {
-          ...(link.styles || {}),
-          order: idx,
-        },
-      })
-    );
-    setLinksArray(updatedLinksArray);
-    setLinks(updatedLinksArray);
+  const removeLink = (id: string) => {
+    setLinks(previous => applyBlockOperations(importBlocks(previous), [{ type: "remove", id }]));
   };
-
-  useEffect(() => {
-    if (json?.links && Array.isArray(json.links)) {
-      const ordered = setOrderInCustomLinks(
-        json.links.map((link: CustomLink) => ({
-          type: link.type,
-          title: link.title,
-          url: link.url,
-          image: link.image,
-          content: link.content,
-          styles: link.styles,
-        }))
-      );
-      setLinksArray(ordered);
-      setLinks(ordered);
-    } else {
-      setLinksArray([]);
-      setLinks([]);
-    }
-  }, [json?.links]);
 
   const onSortEnd = ({
     oldIndex,
@@ -142,16 +56,9 @@ export default function ManageLinks({ json }: Props) {
     oldIndex: number;
     newIndex: number;
   }) => {
-    const newLinksArray = arrayMoveImmutable(links, oldIndex, newIndex);
-    const updatedLinksArray = newLinksArray.map((link, index) => ({
-      ...link,
-      styles: {
-        ...(link.styles || {}),
-        order: index,
-      },
-    }));
-    setLinksArray(updatedLinksArray);
-    setLinks(updatedLinksArray);
+    if (oldIndex === newIndex || !links[oldIndex] || !links[newIndex]) return;
+    const remaining = links.filter((_, index) => index !== oldIndex);
+    setLinks(previous => applyBlockOperations(importBlocks(previous), [{ type: "move", id: links[oldIndex].id!, beforeId: remaining[newIndex]?.id }]));
   };
 
   return (
@@ -198,7 +105,7 @@ export default function ManageLinks({ json }: Props) {
             <>
               {links.map((item, index) => (
                 <SortableItem
-                  key={`item-${item.type}-${index}`}
+                  key={item.id}
                   index={index}
                 >
                   <ManageLink
@@ -219,8 +126,8 @@ export default function ManageLinks({ json }: Props) {
                     type={item.type}
                     content={item.content}
                     styles={item.styles}
-                    ind={index}
-                    setUrl={setEditedLinks}
+                    id={item.id!}
+                    onChange={updateBlock}
                     removeUrl={removeLink}
                   />
                 </SortableItem>

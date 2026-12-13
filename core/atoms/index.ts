@@ -1,5 +1,6 @@
 import { atom, useAtom } from 'jotai';
 import { atomFamily, atomWithStorage } from 'jotai/utils';
+import { importBlocks } from '../lib/blocks/model';
 import { initialAuthState } from './initialState';
 import {
   BG_COLORS,
@@ -63,8 +64,16 @@ export const containerColorAtom = atom('');
 export const socialsAtom = atom(SOCIALS);
 export const socialsArrayAtom = atom<ObjectItem[]>([]);
 export const walletsArrayAtom = atom<ObjectItem[]>([]);
-export const linksArrayAtom = atom<CustomLink[]>([]);
-export const linksAtom = atom<CustomLink[]>([]);
+const blockItemsAtom = atom<CustomLink[]>([]);
+export const linksAtom = atom(
+  get => get(blockItemsAtom),
+  (get, set, update: CustomLink[] | ((previous: CustomLink[]) => CustomLink[])) => {
+    const next = typeof update === 'function' ? update(get(blockItemsAtom)) : update;
+    set(blockItemsAtom, importBlocks(next));
+  }
+);
+// Compatibility alias: existing callers now address a single canonical list.
+export const linksArrayAtom = linksAtom;
 export const earlyAdopterContractAtom = atom<any>(undefined);
 export const raffleContractAtom = atom<any>(undefined);
 export const nftContractAtom = atom<any>(undefined);

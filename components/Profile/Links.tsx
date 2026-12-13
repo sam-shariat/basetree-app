@@ -1,14 +1,9 @@
 import Link from "./Link";
-import { Stack } from "@chakra-ui/react";
-import React, { useEffect } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { Box, Stack } from "@chakra-ui/react";
 import { LinkIcon } from "components/logos";
-import { linksArrayAtom } from "core/atoms";
 import { capFirstLetter, setOrderInCustomLinks } from "core/utils";
 import { CustomLink } from "types";
 import { IPFS_IMAGE_URI } from "core/utils/constants";
-import AnimateOpacity from "components/animate/AnimateOpacity";
-import AnimateOnScroll from "components/animate/AnimateOnScroll";
 
 interface Props {
   json: any;
@@ -17,38 +12,17 @@ interface Props {
 }
 
 export default function Links({ json, color, title }: Props) {
-  const [linksArray, setLinksArray] = useAtom(linksArrayAtom);
-  useEffect(() => {
-    let _links: CustomLink[] = [];
-    if (json?.links) {
-      json?.links.map((link: CustomLink) => {
-        _links.push({
-          type: link.type,
-          title: link.title,
-          url: link.url,
-          image: link.image,
-          content: link.content,
-          styles: link.styles,
-        });
-      });
-    }
-
-    if (_links.length > 0 && !title) {
-      setLinksArray(setOrderInCustomLinks(_links));
-    }
-  }, []);
-  
+  const links = setOrderInCustomLinks(Array.isArray(json?.links) ? [...json.links] : []);
 
   return (
     <>
-      {((linksArray.length > 0 && !title) || (json?.links && title)) && (
+      {links.length > 0 && (
         <Stack gap={3} w={"100%"} align={"center"}>
           {/* @ts-ignore */}
-          {(title && json.links ? json.links : linksArray).map((item, ind) => (
-            <AnimateOnScroll
-              styles={{overflow : 'visible', width:'100%'}}
-              delay={ind * 0.2 + 2.5}
-              key={`item-animate-${item.type}-${item.title}`}
+          {links.map((item, ind) => (
+            <Box
+              overflow="visible" width="100%"
+              key={item.id || `item-${ind}`}
             >
               <Link
                 key={`item-${item.type}-${item.title}`}
@@ -75,7 +49,7 @@ export default function Links({ json, color, title }: Props) {
                 content={item.content}
                 styles={item.styles}
               />
-            </AnimateOnScroll>
+            </Box>
           ))}
         </Stack>
       )}

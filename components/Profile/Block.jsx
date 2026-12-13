@@ -1,4 +1,7 @@
 "use client";
+import BlockContentBoundary from "components/studio/BlockContentBoundary";
+import { parseRichText } from "core/lib/blocks/model";
+import { useEffect } from "react";
 import { Styles } from "types";
 import "@blocknote/core/fonts/inter.css";
 import { useCreateBlockNote } from "@blocknote/react";
@@ -9,10 +12,16 @@ import { useAtomValue } from "jotai";
 import { roundAtom } from "@/core/atoms";
 
 
-export default function Block({ title, content, style }) {
-  const editor = useCreateBlockNote({ initialContent: content ? JSON.parse(content) : [ {type : 'paragraph'}], defaultStyles: {borderRadius : '16px'}});
+function BlockDocument({ title, content, style }) {
+  const editor = useCreateBlockNote({ initialContent: parseRichText(content).document, defaultStyles: {borderRadius : '16px'}});
   const bg = style?.bg ? style?.bg : 'transparent';
-  const round = style?.round ? style?.round : useAtomValue(roundAtom);
+  const defaultRound = useAtomValue(roundAtom);
+  const round = style?.round || defaultRound;
+  useEffect(() => {
+    const parsed = parseRichText(content);
+    if (!parsed.error && JSON.stringify(editor.document) !== JSON.stringify(parsed.document)) editor.replaceBlocks(editor.document, parsed.document);
+  }, [content, editor]);
+  if (parseRichText(content).error) return <Box role="status">This content is temporarily unavailable.</Box>;
   return (
     <>
       <Box w={'100%'} rounded={round} p={3} bg={bg} key={`block-box-${bg}-${content ? content.length : 'empty'}`}>
@@ -26,4 +35,8 @@ export default function Block({ title, content, style }) {
       </Box>
     </>
   );
+}
+
+export default function Block(props) {
+  return <BlockContentBoundary content={props.content}><BlockDocument {...props} /></BlockContentBoundary>;
 }

@@ -1,5 +1,8 @@
 "use client";
-import { Box, useToast } from "@chakra-ui/react";
+import BlockContentBoundary from "components/studio/BlockContentBoundary";
+import { useEffect } from "react";
+import { parseRichText } from "core/lib/blocks/model";
+import { Box, Text, useToast } from "@chakra-ui/react";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
@@ -9,7 +12,7 @@ import SelectColor from "./SelectColor";
 import { useAtomValue } from "jotai";
 import { roundAtom } from "@/core/atoms";
 
-export default function ManageBlock({
+function ManageBlockEditor({
   type,
   title,
   content,
@@ -22,7 +25,7 @@ export default function ManageBlock({
   const { uploadBinaryFile } = useUploadJsonFile();
 
   const editor = useCreateBlockNote({
-    initialContent: content ? JSON.parse(content) : [{ type: "paragraph" }],
+    initialContent: parseRichText(content).document,
     uploadFile: async (file) => {
       if (file.size > MAX_FILE_UPLOAD) {
         toast({
@@ -49,6 +52,14 @@ export default function ManageBlock({
     },
   });
 
+  useEffect(() => {
+    const parsed = parseRichText(content);
+    if (!parsed.error && JSON.stringify(editor.document) !== JSON.stringify(parsed.document)) {
+      editor.replaceBlocks(editor.document, parsed.document);
+    }
+  }, [content, editor]);
+  if (parseRichText(content).error) return <Text role="alert">{parseRichText(content).error}</Text>;
+
   return (
     <>
       <SelectColor
@@ -65,20 +76,14 @@ export default function ManageBlock({
         <BlockNoteView
           editor={editor}
           onChange={() => {
-            setContent(
-              JSON.stringify(
-                editor.document.map((item) => {
-                  return {
-                    type: item.type,
-                    content: item.content,
-                    props: item.props,
-                  };
-                })
-              )
-            );
+            setContent(JSON.stringify(editor.document));
           }}
         />
       </Box>
     </>
   );
+}
+
+export default function ManageBlock(props) {
+  return <BlockContentBoundary content={props.content}><ManageBlockEditor {...props} /></BlockContentBoundary>;
 }

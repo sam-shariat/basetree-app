@@ -11,6 +11,18 @@ Tracks the 5 AI-native Base Grant features + related Studio polish tasks. Execut
 | 05 | **Verified Agent-to-Agent Intros & Inbound Deal Desk** | P2 | `done` | Real-World Builder Utility + Reputation | [05-verified-agent-intros-and-deal-desk.md](./05-verified-agent-intros-and-deal-desk.md) |
 | 06 | **BaseTree Pro Subscriptions (Base USDC) & Free Tier AI Metering (`30 msgs/mo`)** | P1 | `done` | Sustainable On-Chain Revenue + Builder Code | [06-pro-subscriptions-and-ai-metering.md](./06-pro-subscriptions-and-ai-metering.md) |
 
+## Consumer Studio & Agent Roadmap
+
+Planning: **complete**; implementation: **task 07 verified locally; tasks 08–11 planned**. [Review and master plan](./studio-builder-and-agent-plan.md). These are planned implementation tasks, separate from the completed grant roadmap.
+
+| # | Task | Priority | Status | Depends on | Spec |
+|---|---|---|---|---|---|
+| 07 | Shared block model, draft recovery/history and owner assistance authorization | P0 | `verified_local` | — | [07](./07-studio-draft-foundation.md) |
+| 08 | Visual canvas, accessible drag/drop, inspector, uploads and publishing | P1 | `planned` | 07 | [08](./08-studio-visual-builder.md) |
+| 09 | Typed agent block proposals, visual review, Apply and undo | P1 | `planned` | 07, 08 | [09](./09-studio-agent-block-editing.md) |
+| 10 | Published block knowledge, capability presets and runtime reliability | P1 | `planned` | 07; integrate after 09 | [10](./10-agent-block-knowledge-runtime.md) |
+| 11 | Consumer navigation, onboarding, mobile/accessibility QA and staged rollout | P1 | `planned` | 08–10 | [11](./11-consumer-studio-polish.md) |
+
 ## Task Execution Checklist (Per Task)
 
 Additional maintenance: **basetree.app canonical domain & release** — `done`; [spec](./basetree-app-domain.md), [release PR #19](https://github.com/sam-shariat/basetree-app/pull/19). Code/build/local API verification complete; production URL override remains unverified.

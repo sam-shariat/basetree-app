@@ -1,3 +1,5 @@
+import { useAccount, useSignMessage } from "wagmi";
+import { studioAuthMessage, studioRequestDigest } from "core/lib/studio/auth";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -77,6 +79,8 @@ const STARTER_ACTIONS = [
 
 export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
   const { isOpen, onOpen, onClose } = useDisclosure();
+  const { address } = useAccount();
+  const { signMessageAsync } = useSignMessage();
   const toast = useToast();
 
   const [, setTitle] = useAtom(titleAtom);
@@ -91,6 +95,13 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isAuthorizing, setIsAuthorizing] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setMessages([]);
+    setAppliedIds(new Set());
+    return () => { activeRequest.current?.abort(); };
+  }, [domainName, address]);
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -146,7 +157,6 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
           }));
         if (newLinks.length > 0) {
           const ordered = setOrderInCustomLinks([...newLinks, ...linksArray]);
-          setLinksArray(ordered);
           setLinksState(ordered);
         }
       }
@@ -168,7 +178,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
       status: "success",
       title: "Applied to Studio draft",
       description:
-        "Check the live preview, then click Save on-chain when ready.",
+        "Check the live preview, then click Publish when ready.",
       duration: 3000,
     });
   };
@@ -178,11 +188,11 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
     if (!content || isStreaming) return;
 
     const userMsg: CopilotMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${crypto.randomUUID()}`,
       role: "user",
       content,
     };
-    const assistantId = `a-${Date.now() + 1}`;
+    const assistantId = `a-${crypto.randomUUID()}`;
     const assistantMsg: CopilotMessage = {
       id: assistantId,
       role: "assistant",
@@ -197,18 +207,25 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
     setInput("");
     setIsStreaming(true);
 
+    const controller = new AbortController();
+    activeRequest.current = controller;
     try {
+      if (!address) throw new Error("Connect the wallet that manages this Basename.");
+      const payload = {
+        name: domainName,
+        draftProfile,
+        messages: nextHistory.map(m => ({ role: m.role, content: m.content })),
+      };
+      const unsigned = { address, timestamp: Date.now(), nonce: crypto.randomUUID() };
+      setIsAuthorizing(true);
+      const signature = await signMessageAsync({ message: studioAuthMessage(domainName, unsigned, studioRequestDigest(payload)) });
+      setIsAuthorizing(false);
+      if (controller.signal.aborted) return;
       const res = await fetch("/api/ai/studio-assist", {
+        signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: domainName,
-          draftProfile,
-          messages: nextHistory.map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
-        }),
+        body: JSON.stringify({ ...payload, proof: { ...unsigned, signature } }),
       });
 
       if (!res.ok || !res.body) {
@@ -336,6 +353,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
         )
       );
     } finally {
+      setIsAuthorizing(false);
       setIsStreaming(false);
     }
   };
@@ -414,7 +432,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                       activity, and draft your profile, links, and AI Agent setup.
                       Nothing is written on-chain until you click{" "}
                       <Box as="span" fontWeight="600" color="#78A6FF">
-                        Save on-chain
+                        Publish
                       </Box>
                       .
                     </Text>
@@ -704,6 +722,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
               )}
             </Box>
 
+            {isAuthorizing && <Text px={4} py={2} fontSize="13px" role="status">Confirm the Studio request in your wallet. This does not publish or transfer funds.</Text>}
             {/* Bottom composer */}
             <Flex
               p={3.5}

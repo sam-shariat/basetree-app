@@ -379,7 +379,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
   const [header, setHeader] = useAtom(headerAtom);
   const [containerColor, setContainerColor] = useAtom(containerColorAtom);
   const [lightMode, setLightMode] = useAtom(lightModeAtom);
-  const [links, setLinks] = useAtom(linksArrayAtom);
+  const [links, setLinks] = useState<CustomLink[]>([]);
   const socials = useAtomValue(socialsArrayAtom);
   const [wallets, setWallets] = useAtom(walletsArrayAtom);
   const [lineIcons, setLineIcons] = useAtom(useLineIconsAtom);
@@ -864,7 +864,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
 
                 {showAiChat && (
                   <Box width="100%">
-                    <AiAssistant json={json} />
+                    <AiAssistant json={json} isStatic />
                   </Box>
                 )}
 
