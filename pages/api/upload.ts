@@ -10,7 +10,7 @@ export const config = {
 
 function isValidJwt(token: string): boolean {
   const parts = token.trim().split(".");
-  return parts.length === 3 && parts.every((p) => p.length > 0);
+  return parts.length === 3 && parts.every((p) => /^[A-Za-z0-9_-]+$/.test(p));
 }
 
 export default async function handler(
@@ -21,129 +21,108 @@ export default async function handler(
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const rawPinataJwt =
-    process.env.PINATA_JWT || process.env.NEXT_PUBLIC_PINATA_JWT || "";
-  const pinataJwt = rawPinataJwt.trim();
+  // Upload credentials must remain server-only.
+  const pinataJwt = (process.env.PINATA_JWT || "").trim();
 
   if (!pinataJwt) {
     return res.status(503).json({
       error:
-        "IPFS upload is not configured. Add a valid PINATA_JWT in .env (from Pinata -> API Keys -> JWT).",
+        "IPFS upload is not configured. Set server-only PINATA_JWT to the JWT from Pinata → API Keys (not the API key or API secret), then restart or redeploy BaseTree. NEXT_PUBLIC_PINATA_JWT is not used.",
     });
   }
 
   if (!isValidJwt(pinataJwt)) {
     return res.status(503).json({
       error:
-        "PINATA_JWT in .env is malformed (expected a 3-part JWT token separated by dots, not an API key/secret).",
+        "PINATA_JWT must contain the JWT from Pinata → API Keys, not the API key or API secret. Copy the complete JWT without a Bearer prefix, then restart or redeploy BaseTree.",
     });
   }
 
   try {
     const { type, data, fileName, mimeType } = req.body || {};
 
+    const form = new FormData();
+    let blob: Blob;
+    let name: string;
+
     if (type === "json") {
       if (data === undefined) {
         return res.status(400).json({ error: "Missing JSON data" });
       }
-      const parsed =
-        typeof data === "string"
-          ? (() => {
-              try {
-                return JSON.parse(data);
-              } catch {
-                return data;
-              }
-            })()
-          : data;
-
-      const pinRes = await fetch(
-        "https://api.pinata.cloud/pinning/pinJSONToIPFS",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${pinataJwt}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            pinataMetadata: { name: String(fileName || "basetree-data.json") },
-            pinataContent: parsed,
-          }),
+      let parsed = data;
+      if (typeof data === "string") {
+        try {
+          parsed = JSON.parse(data);
+        } catch {
+          // Preserve support for uploading a JSON string value.
         }
-      );
-
-      const pinBody = await pinRes.json().catch(() => ({}));
-      if (!pinRes.ok || !pinBody.IpfsHash) {
-        return res.status(502).json({
-          error:
-            pinBody?.error?.details ||
-            pinBody?.error?.reason ||
-            pinBody?.error ||
-            `Pinata upload failed (${pinRes.status})`,
-        });
       }
-
-      const uri = `ipfs://${pinBody.IpfsHash}`;
-      return res.status(200).json({
-        uri,
-        cid: pinBody.IpfsHash,
-        gatewayUrl: `/api/ipfs/${pinBody.IpfsHash}`,
-      });
-    }
-
-    if (type === "file") {
+      name = String(fileName || "basetree-data.json");
+      blob = new Blob([JSON.stringify(parsed)], { type: "application/json" });
+    } else if (type === "file") {
       if (typeof data !== "string" || !data) {
         return res.status(400).json({ error: "Missing base64 file data" });
       }
-      const cleanBase64 = data.includes(",") ? data.split(",")[1] : data;
-      const buffer = Buffer.from(cleanBase64, "base64");
-      if (buffer.byteLength > 5 * 1024 * 1024) {
+      const cleanBase64 = data.includes(",") ? data.slice(data.indexOf(",") + 1) : data;
+      if (cleanBase64.length > 4 * Math.ceil((5 * 1024 * 1024) / 3)) {
         return res.status(413).json({ error: "File exceeds 5 MB limit" });
       }
-
-      const form = new FormData();
-      const blob = new Blob([buffer], {
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) || cleanBase64.length % 4 !== 0) {
+        return res.status(400).json({ error: "Invalid base64 file data" });
+      }
+      const buffer = Buffer.from(cleanBase64, "base64");
+      name = String(fileName || "upload");
+      blob = new Blob([buffer], {
         type: String(mimeType || "application/octet-stream"),
       });
-      form.append("file", blob, String(fileName || "upload"));
-
-      const pinRes = await fetch(
-        "https://api.pinata.cloud/pinning/pinFileToIPFS",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${pinataJwt}`,
-          },
-          body: form,
-        }
-      );
-
-      const pinBody = await pinRes.json().catch(() => ({}));
-      if (!pinRes.ok || !pinBody.IpfsHash) {
-        return res.status(502).json({
-          error:
-            pinBody?.error?.details ||
-            pinBody?.error?.reason ||
-            pinBody?.error ||
-            `Pinata file upload failed (${pinRes.status})`,
-        });
-      }
-
-      const uri = `ipfs://${pinBody.IpfsHash}`;
-      return res.status(200).json({
-        uri,
-        cid: pinBody.IpfsHash,
-        gatewayUrl: `/api/ipfs/${pinBody.IpfsHash}`,
+    } else {
+      return res.status(400).json({
+        error: 'Invalid upload type. Expected "json" or "file".',
       });
     }
 
-    return res
-      .status(400)
-      .json({ error: 'Invalid upload type. Expected "json" or "file".' });
-  } catch (err: any) {
-    console.error("IPFS upload error:", err);
-    return res.status(500).json({
-      error: err?.message || "Unexpected upload error",
+    if (blob.size > 5 * 1024 * 1024) {
+      return res.status(413).json({ error: "File exceeds 5 MB limit" });
+    }
+
+    form.append("file", blob, name);
+    form.append("name", name);
+    // Profile assets and overflow JSON must resolve through public IPFS gateways.
+    form.append("network", "public");
+
+    const pinRes = await fetch("https://uploads.pinata.cloud/v3/files", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${pinataJwt}` },
+      body: form,
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (!pinRes.ok) {
+      const error = pinRes.status === 401
+        ? "Pinata rejected PINATA_JWT. Use a valid, unrevoked JWT from Pinata → API Keys, then restart or redeploy BaseTree."
+        : pinRes.status === 403
+          ? "Pinata denied this upload. Check that the JWT has public file upload permissions."
+          : pinRes.status === 429
+            ? "Pinata's upload limit was reached. Check your Pinata usage and try again later."
+            : `Pinata upload failed (${pinRes.status}). Check your Pinata account and try again.`;
+      return res.status(502).json({ error });
+    }
+
+    const pinBody = await pinRes.json().catch(() => null);
+    const cid = pinBody?.data?.cid;
+    if (typeof cid !== "string" || !/^[a-zA-Z0-9]+$/.test(cid)) {
+      return res.status(502).json({ error: "Pinata returned an invalid upload response." });
+    }
+
+    return res.status(200).json({
+      uri: `ipfs://${cid}`,
+      cid,
+      gatewayUrl: `/api/ipfs/${cid}`,
+    });
+  } catch {
+    // Never log or relay provider errors: they may contain credentials.
+    return res.status(502).json({
+      error: "Unable to reach Pinata. Try the upload again shortly.",
     });
   }
 }

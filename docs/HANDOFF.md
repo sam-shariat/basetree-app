@@ -1,5 +1,21 @@
 # Handoff — BaseTree
 
+## Verified Task — basetree.app Canonical Domain & Release
+
+- [x] Update canonical defaults, public links/metadata, sitemap/robots/manifest, template links, environment example, and engineering docs to `https://basetree.app`.
+- [x] Verify 36/36 automated tests, `npx tsc --noEmit`, and `npm run build`; all pass. Nine local production routes/artifacts return HTTP 200; homepage canonical, agent discovery, sitemap/robots, and manifest use `basetree.app`. Public domain serves BaseTree through `www.basetree.app`. Vercel CLI cannot access the linked project/team; production environment value remains unverified. No layout changes; visual/mobile QA not performed.
+- [x] Commit migration (`0c91640`) with existing Pinata fix (`70680b3`) and publish verified [release PR #19](https://github.com/sam-shariat/basetree-app/pull/19) targeting `main`; merge/release authorized by user. GitHub PR records authoritative merge/deployment status. Production Vercel environment could not be inspected with current CLI credentials.
+
+Task spec: [basetree-app-domain.md](tasks/basetree-app-domain.md).
+
+## Verified Task — Pinata PDF Upload Authentication
+
+- [x] Update PDF/file and JSON uploads to Pinata's current public Files API, keep JWT server-only, and return safe, actionable configuration/authentication errors. Implemented on `fix/pinata-public-uploads`; verified with the newly configured server-only JWT.
+- [x] Add automated upload handler tests for multipart requests, response mapping, invalid credentials/input, size limits, and upstream failures; `npm test` passes 35/35 and `npx tsc --noEmit` exits 0.
+- [x] Restart local server with updated `.env`; verify real PDF and JSON uploads (both HTTP 200), PDF retrieval through `/api/ipfs/<cid>` (HTTP 200, `application/pdf`, all 599 bytes match), and Studio `/name/basetree.base.eth` (HTTP 200). PDF CID: `bafkreierfhrvsk6xit3tctbb3tkavqcsilsomvffh4auow7kxq2bc3qvwu`. No UI/layout changes; visual/mobile QA and wallet-connected Studio interaction were not performed. Pinata fix committed as `70680b3`; release tracked in PR #19. Production upload not re-tested.
+
+Task spec: [pinata-public-uploads.md](tasks/pinata-public-uploads.md).
+
 ## Production Infrastructure (Live)
 
 - **Vercel Production:** `https://basetree-app-iota.vercel.app` (project `venom-ids-projects/basetree-app`, Node 22.x, Next.js 15.5.29, Vercel Web Analytics enabled & active via `@vercel/analytics@2.0.1`).
@@ -58,5 +74,5 @@ _All 5 active Base Grant Roadmap tasks are implemented, automated-tested (29/29 
 - [x] **Wallet & Base Infrastructure**: Removed Thirdweb and RainbowKit completely; migrated to Coinbase OnchainKit (`@coinbase/onchainkit@0.38.19`) + `wagmi` v2 + `viem` v2 with `withSilentReconnect` (zero Base Account refresh popup), ERC-8021 Base Builder Code (`bc_5fe0nhow`) attached to all Base writes (`core/lib/builderCode.ts`), direct Base L2Resolver reads (`core/lib/ens.ts`), and Next.js upgraded to `15.5.29`.
 - [x] **AI-First Basename Agent Platform**: Ported Setova's Gemini multi-key failover pool (`core/lib/ai/geminiKeyPool.ts`) + 2026 model ladder (`core/lib/ai/providers.ts`), signed DeBank portfolio engine (`core/lib/ai/debank.ts`), live DuckDuckGo web search via `impit`, 11 server-side tools (`core/lib/ai/tools/`), 5-chain EVM + X/Farcaster + GitHub activity digest (`core/lib/ai/activity.ts`), Markdown chat rendering (`ChatMarkdown.tsx`), interactive inline block cards (`ChatBlockCards.tsx`), slash skills menu (`ChatSkillsMenu.tsx`), Homepage Hero live Basename AI console, and Studio AI Profile Builder Copilot drawer (`StudioAiCopilot.tsx` + `/api/ai/studio-assist`).
 - [x] **Any-Token Multichain Payments, Logos & Setova QR**: Built LI.FI + Jupiter token search (`core/lib/tokens/search.ts`, `/api/tokens/search`), on-chain `decimals()` verified ERC-20 transfers across 5 EVM chains + Solana Pay + Bitcoin BIP-21 (`PaymentModalContent.tsx`), ported Setova's `TokenLogo`/`ChainLogo`/`CoinDefs` + `/api/coin-logo/[symbol]` + `/api/token-logo/[chainId]/[address]`, and built Setova-style dot-matrix `<BaseTreeQrCode />` with centered BaseTree mark.
-- [x] **Studio Overhaul, Theme Defaults & Cleanup**: Flattened Studio `Design` tab with 5 one-click Theme Presets + modern fonts (`Space Grotesk`, `Inter`, `DM Sans`, `Space Mono`) + new button styles (`soft`, `glass`, `minimal`); added `ManageReceivingWallets.tsx` (`xyz.basetree.wallets`); switched default Basename theme to Obsidian Base; moved AI Assistant above OnChain Score and hid 0-score widgets; fixed Hero chat auto-scrolling the window; made landing footer mobile-friendly; removed expired `basetree.xyz` references in favor of `NEXT_PUBLIC_SITE_URL` (`https://basetree.online`).
+- [x] **Studio Overhaul, Theme Defaults & Cleanup**: Flattened Studio `Design` tab with 5 one-click Theme Presets + modern fonts (`Space Grotesk`, `Inter`, `DM Sans`, `Space Mono`) + new button styles (`soft`, `glass`, `minimal`); added `ManageReceivingWallets.tsx` (`xyz.basetree.wallets`); switched default Basename theme to Obsidian Base; moved AI Assistant above OnChain Score and hid 0-score widgets; fixed Hero chat auto-scrolling the window; made landing footer mobile-friendly; removed expired `basetree.xyz` references in favor of `NEXT_PUBLIC_SITE_URL` (`https://basetree.app`).
 - [x] **Verification**: `npx tsc --noEmit` (`0` errors); `HTTP 200` on `/`, `/basetree.base.eth`, `/jesse.base.eth`, `/name/basetree.base.eth`, `/names`; live verification of `/api/tokens/search`, `/api/coin-logo/AERO`, `/api/token-logo/8453/...`, `/api/ai/chat` (USDT checkout + multi-source activity digest), and `/api/ai/studio-assist`.

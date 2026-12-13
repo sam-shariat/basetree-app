@@ -9,7 +9,7 @@ export const DOMAIN_REGISTER_FEE = 0.00001;
 export const MINT_DATE = "";
 export const MINT_MESSAGE = "Soon on Base Testnet";
 const RAW_SITE_ORIGIN = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.online"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.app"
 ).replace(/\/+$/, "");
 
 export const SITE_URL = `${RAW_SITE_ORIGIN}/`;

@@ -23,7 +23,7 @@ const sampleProfile: ResolvedProfileSnapshot = {
     solana: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
   },
   socials: { "com.twitter": "basetree_xyz" },
-  links: [{ type: "simple link", title: "Docs", url: "https://basetree.online" }],
+  links: [{ type: "simple link", title: "Docs", url: "https://basetree.app" }],
   aiConfig: DEFAULT_AI_CONFIG,
 };
 

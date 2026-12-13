@@ -54,7 +54,7 @@ function makeSnapshot(
 test("buildBasenameAgentCard emits valid A2A schema with canonical URLs and zero basetree.xyz", () => {
   const card = buildBasenameAgentCard(
     makeSnapshot(),
-    "https://basetree.online"
+    "https://basetree.app"
   );
 
   assert.equal(card.schemaVersion, "1.0");
@@ -66,15 +66,15 @@ test("buildBasenameAgentCard emits valid A2A schema with canonical URLs and zero
   assert.equal(card.capabilities.nonCustodial, true);
   assert.equal(
     card.endpoints.agentCard,
-    "https://basetree.online/api/agent/jesse.base.eth/agent.json"
+    "https://basetree.app/api/agent/jesse.base.eth/agent.json"
   );
   assert.equal(
     card.endpoints.mcp,
-    "https://basetree.online/api/agent/jesse.base.eth/mcp"
+    "https://basetree.app/api/agent/jesse.base.eth/mcp"
   );
   assert.equal(
     card.endpoints.llmsTxt,
-    "https://basetree.online/jesse.base.eth/llms.txt"
+    "https://basetree.app/jesse.base.eth/llms.txt"
   );
   assert.equal(card.identity.wallets.solana, "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU");
   assert.equal(card.identity.wallets.bitcoin, "bc1qpvsvcfzvz59h02hcuvc8y8jj385r2mlhnkt654");
@@ -88,12 +88,30 @@ test("buildBasenameAgentCard emits valid A2A schema with canonical URLs and zero
 });
 
 test("buildPlatformAgentCard returns valid directory templates without expired domain", () => {
-  const card = buildPlatformAgentCard("https://basetree.online");
+  const card = buildPlatformAgentCard("https://basetree.app");
   assert.equal(card.protocol, "a2a");
-  assert.equal(card.url, "https://basetree.online");
+  assert.equal(card.url, "https://basetree.app");
   assert.equal(
     card.endpointTemplates.mcp,
-    "https://basetree.online/api/agent/{basename}/mcp"
+    "https://basetree.app/api/agent/{basename}/mcp"
   );
   assert.equal(JSON.stringify(card).includes("basetree.xyz"), false);
+});
+
+test("agent discovery defaults to basetree.app and preserves configured origins", () => {
+  const previous = process.env.NEXT_PUBLIC_SITE_URL;
+  try {
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    assert.equal(buildPlatformAgentCard().url, "https://basetree.app");
+    assert.equal(
+      buildBasenameAgentCard(makeSnapshot()).endpoints.agentCard,
+      "https://basetree.app/api/agent/jesse.base.eth/agent.json"
+    );
+    process.env.NEXT_PUBLIC_SITE_URL = "https://preview.example.com/";
+    assert.equal(buildPlatformAgentCard().url, "https://preview.example.com");
+    assert.equal(buildPlatformAgentCard("https://explicit.example.com/").url, "https://explicit.example.com");
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = previous;
+  }
 });
