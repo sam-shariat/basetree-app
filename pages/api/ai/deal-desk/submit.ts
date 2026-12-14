@@ -6,6 +6,7 @@ import {
   type SanitizedDealBrief,
 } from "@/core/lib/ai/dealDesk";
 import { getDefaultDealDeskStore } from "@/core/lib/ai/dealDeskStore";
+import { recordBasenameInsightEvent } from "@/core/lib/billing/usage";
 import { validateSafePublicUrl } from "@/core/lib/ai/tools/untrusted";
 import {
   buildX402Challenge,
@@ -102,6 +103,13 @@ export default async function handler(
   const profile = await loadProfileSnapshot(sanitized.brief.basename);
   const dealDesk = profile.aiConfig.dealDesk;
 
+  if (dealDesk?.enabled === false) {
+    return res.status(403).json({
+      ok: false,
+      error: `${profile.domainName} has paused direct requests right now.`,
+    });
+  }
+
   // Optional x402 Base USDC anti-spam deposit check
   let x402FeePaidUsdc: string | undefined;
   let verifiedTxHash: `0x${string}` | undefined;
@@ -179,6 +187,7 @@ export default async function handler(
 
   const store = getDefaultDealDeskStore();
   await store.appendBrief(profile.domainName, finalBrief);
+  await recordBasenameInsightEvent(profile.domainName, "deal_desk_lead").catch(() => {});
 
   // Forward to owner's private webhook destination if configured & SSRF-safe
   let webhookDelivered = false;

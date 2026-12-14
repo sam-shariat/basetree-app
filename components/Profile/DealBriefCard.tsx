@@ -232,10 +232,10 @@ export default function DealBriefCard({ card }: Props) {
             <RiCheckLine size={22} />
           </Box>
           <Text fontSize="15px" fontWeight="700" color="var(--bt-ink)">
-            Verified Brief Sent to {card.basename}
+            Direct Request Sent to {card.basename}
           </Text>
           <Text fontSize="12.5px" color="var(--bt-ink-muted)" maxW="340px">
-            Saved in {card.basename}&apos;s private Deal Desk Inbox
+            Saved in {card.basename}&apos;s private Requests Inbox
             {submittedInfo.webhookDelivered
               ? " and forwarded to their live notification channel."
               : "."}
@@ -292,7 +292,7 @@ export default function DealBriefCard({ card }: Props) {
             letterSpacing="0.08em"
             color="var(--bt-ink-muted)"
           >
-            Verified Deal Brief · {card.basename}
+            Direct Request · {card.basename}
           </Text>
           {requiresFee && card.introFeeUsdc ? (
             <HStack
@@ -470,8 +470,8 @@ export default function DealBriefCard({ card }: Props) {
             _hover={{ bg: "var(--bt-accent-hover)" }}
           >
             {requiresFee && card.introFeeUsdc
-              ? `Pay $${card.introFeeUsdc} USDC & Send Brief`
-              : "Confirm & Send Deal Brief"}
+              ? `Pay $${card.introFeeUsdc} USDC & Send Request`
+              : "Send Request"}
           </Button>
         )}
       </Stack>

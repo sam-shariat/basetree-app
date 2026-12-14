@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { privateKeyToAccount } from "viem/accounts";
-import { normalizeAiConfig } from "../config.ts";
+import { isDefaultAiConfig, normalizeAiConfig } from "../config.ts";
+import { computeInboxNotificationDelta } from "../inboxNotifications.ts";
 import {
   buildDealDeskAuthMessage,
   buildWebhookDeliveryPayload,
@@ -193,4 +194,51 @@ test("maskWebhookUrl, buildWebhookDeliveryPayload, and DealDeskStore handle dest
   const items = await store.listBriefs("0xsamy.base.eth");
   assert.equal(items.length, 1);
   assert.equal(items[0].id, "brief-1");
+});
+
+test("Requests Inbox defaults enabled ON while preserving explicit opt-out and isDefaultAiConfig", () => {
+  const defaultCfg = normalizeAiConfig(null);
+  assert.equal(defaultCfg.dealDesk?.enabled, true);
+  assert.equal(isDefaultAiConfig(defaultCfg), true);
+
+  const pausedCfg = normalizeAiConfig({ dealDesk: { enabled: false, categories: ["Advisory", "Partnerships"] } });
+  assert.equal(pausedCfg.dealDesk?.enabled, false);
+  assert.equal(isDefaultAiConfig(pausedCfg), false);
+});
+
+test("computeInboxNotificationDelta notifies only on positive delta with granted permission and avoids initial baseline spam", () => {
+  const initial = computeInboxNotificationDelta({
+    currentCount: 3,
+    lastSeenCount: null,
+    alertsEnabled: true,
+    permission: "granted",
+  });
+  assert.equal(initial.shouldNotify, false);
+  assert.equal(initial.nextSeenCount, 3);
+
+  const unchanged = computeInboxNotificationDelta({
+    currentCount: 3,
+    lastSeenCount: 3,
+    alertsEnabled: true,
+    permission: "granted",
+  });
+  assert.equal(unchanged.shouldNotify, false);
+
+  const incoming = computeInboxNotificationDelta({
+    currentCount: 5,
+    lastSeenCount: 3,
+    alertsEnabled: true,
+    permission: "granted",
+  });
+  assert.equal(incoming.shouldNotify, true);
+  assert.equal(incoming.delta, 2);
+  assert.equal(incoming.nextSeenCount, 5);
+
+  const blocked = computeInboxNotificationDelta({
+    currentCount: 6,
+    lastSeenCount: 5,
+    alertsEnabled: true,
+    permission: "denied",
+  });
+  assert.equal(blocked.shouldNotify, false);
 });

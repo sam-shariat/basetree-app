@@ -24,7 +24,7 @@ export interface PublicDealDeskConfig {
 }
 
 export const DEFAULT_DEAL_DESK_CONFIG: PublicDealDeskConfig = {
-  enabled: false,
+  enabled: true,
   categories: ["Advisory", "Partnerships"],
   minBudgetUsd: undefined,
   introFeeUsdc: undefined,
@@ -75,7 +75,7 @@ export function normalizeDealDeskConfig(
   const qualifyingPrompt = sanitizePlainText(raw.qualifyingPrompt, 240);
 
   return {
-    enabled: Boolean(raw.enabled),
+    enabled: raw.enabled !== false,
     categories: categories.length > 0 ? categories : ["Advisory", "Partnerships"],
     ...(minBudgetUsd !== undefined ? { minBudgetUsd } : {}),
     ...(introFeeUsdc ? { introFeeUsdc } : {}),
