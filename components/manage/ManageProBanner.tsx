@@ -1,3 +1,4 @@
+import { PRO_MONTHLY_CHAT_LIMIT, PRO_COPILOT_LIMIT } from "core/lib/billing/plans";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Badge,
@@ -23,8 +24,12 @@ import {
   RiArrowRightLine,
   RiCheckLine,
   RiExternalLinkLine,
+  RiFileCopyLine,
+  RiGiftLine,
+  RiShareLine,
   RiShieldCheckLine,
 } from "react-icons/ri";
+import { buildReferralUrl } from "core/lib/billing/referralClient";
 import {
   useAccount,
   usePublicClient,
@@ -51,8 +56,8 @@ interface Props {
 }
 
 const PRO_HIGHLIGHTS = [
-  "Unlimited hosted AI chat (2,000+ msgs/mo fair-use vs 30/mo Free)",
-  "Unlimited Studio AI Profile Builder Copilot generations",
+  `${PRO_MONTHLY_CHAT_LIMIT.toLocaleString()} hosted AI messages per month`,
+  `${PRO_COPILOT_LIMIT} Studio assistant requests per month`,
   "Up to 10 custom /skills + 5 custom HTTPS webhook tools",
   "0% BaseTree fee on x402 paid agent skills (100% direct USDC)",
   "0% markup on Basename registration (exact Base protocol cost)",
@@ -72,6 +77,7 @@ export default function ManageProBanner({ domainName }: Props) {
   const [isPaying, setIsPaying] = useState(false);
   const [payStage, setPayStage] = useState("");
   const [lastTxHash, setLastTxHash] = useState("");
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const loadStatus = useCallback(async () => {
     if (!domainName) return;
@@ -209,9 +215,23 @@ export default function ManageProBanner({ domainName }: Props) {
   const isPro = Boolean(status?.isPro);
   const chatUsed = status?.chatUsed ?? 0;
   const chatLimit = status?.chatLimit ?? 30;
+  const bonusCredits = status?.bonusCredits ?? 0;
+  const qualifiedReferrals = status?.referrals?.qualifiedCount ?? 0;
+  const referralUrl = buildReferralUrl(domainName);
   const copilotUsed = status?.copilotUsed ?? 0;
   const copilotLimit = status?.copilotLimit ?? 3;
   const chatPct = Math.min(100, Math.round((chatUsed / Math.max(1, chatLimit)) * 100));
+
+  const copyReferralLink = () => {
+    navigator.clipboard?.writeText(referralUrl).catch(() => {});
+    setCopiedRef(true);
+    toast({ status: "success", title: "Referral link copied", duration: 1800 });
+    setTimeout(() => setCopiedRef(false), 1800);
+  };
+
+  const shareText = encodeURIComponent(
+    `Turn your .base.eth Basename into a live on-chain AI agent + Base USDC checkout. Mint or publish via my link and get +30 bonus AI messages: ${referralUrl}`
+  );
 
   const expiryLabel = status?.subscription?.expiresAt
     ? new Date(status.subscription.expiresAt).toLocaleDateString("en-US", {
@@ -269,8 +289,8 @@ export default function ManageProBanner({ domainName }: Props) {
               </HStack>
               <Text fontSize="12.5px" color="var(--bt-ink-muted)">
                 {isPro && expiryLabel
-                  ? `Active through ${expiryLabel} · 2,000+ monthly AI messages & unlimited Studio Copilot.`
-                  : "Core Basename profile editing & minting are always free (0% fee). Upgrade to Pro for unlimited hosted AI."}
+                  ? `Active through ${expiryLabel} · ${PRO_MONTHLY_CHAT_LIMIT.toLocaleString()} monthly AI messages & ${PRO_COPILOT_LIMIT} Studio requests.`
+                  : "Core Basename profile editing & minting are always free (0% fee). Upgrade to Pro for a higher monthly AI allowance."}
               </Text>
             </Stack>
 
@@ -304,24 +324,105 @@ export default function ManageProBanner({ domainName }: Props) {
               </Text>
             </HStack>
           ) : (
-            <Stack spacing={2}>
-              <Flex justify="space-between" align="center" fontFamily="mono" fontSize="11.5px">
-                <Text color="var(--bt-ink)">
-                  Visitor AI Chat: <strong>{chatUsed}</strong> / {chatLimit} this month
-                </Text>
-                <Text color="var(--bt-ink-muted)">
-                  Copilot: {copilotUsed} / {isPro ? "∞" : copilotLimit}
-                </Text>
-              </Flex>
-              <Progress
-                value={chatPct}
-                size="xs"
-                rounded="full"
+            <Stack spacing={3}>
+              <Stack spacing={2}>
+                <Flex justify="space-between" align="center" gap={2} flexWrap="wrap" fontFamily="mono" fontSize="11.5px">
+                  <Text color="var(--bt-ink)">
+                    Visitor AI Chat: <strong>{chatUsed}</strong> / {chatLimit} this month
+                    {bonusCredits > 0 ? ` (+${bonusCredits} bonus)` : ""}
+                  </Text>
+                  <Text color="var(--bt-ink-muted)">
+                    Copilot: {copilotUsed} / {isPro ? "∞" : copilotLimit}
+                  </Text>
+                </Flex>
+                <Progress
+                  value={chatPct}
+                  size="xs"
+                  rounded="full"
+                  bg="var(--bt-bg)"
+                  colorScheme={
+                    chatPct >= 95 ? "red" : isPro ? "green" : "blue"
+                  }
+                />
+              </Stack>
+
+              {/* Compact Referral Credits Strip */}
+              <Box
+                p={3}
+                rounded="11px"
                 bg="var(--bt-bg)"
-                colorScheme={
-                  chatPct >= 95 ? "red" : isPro ? "green" : "blue"
-                }
-              />
+                border="1px solid var(--bt-border)"
+              >
+                <Flex justify="space-between" align="center" gap={2} flexWrap="wrap">
+                  <HStack spacing={2} minW={0}>
+                    <RiGiftLine size={15} color="#78A6FF" />
+                    <Stack spacing={0}>
+                      <HStack spacing={1.5} flexWrap="wrap">
+                        <Text fontSize="12.5px" fontWeight="600" color="var(--bt-ink)">
+                          Invite &amp; earn AI messages
+                        </Text>
+                        <Badge
+                          px={1.5}
+                          py={0}
+                          rounded="full"
+                          bg="rgba(0, 82, 255, 0.14)"
+                          color="#93B8FF"
+                          fontFamily="mono"
+                          fontSize="10px"
+                          textTransform="none"
+                        >
+                          {bonusCredits} bonus credits · {qualifiedReferrals} referred
+                        </Badge>
+                      </HStack>
+                      <Text fontSize="11.5px" color="var(--bt-ink-muted)">
+                        You get +50 messages and friends get +30 when they activate a Basename.
+                      </Text>
+                    </Stack>
+                  </HStack>
+
+                  <HStack spacing={1.5} flexShrink={0}>
+                    <Button
+                      size="sm"
+                      h="36px"
+                      px={3}
+                      rounded="8px"
+                      bg="var(--bt-surface)"
+                      color="var(--bt-ink)"
+                      border="1px solid var(--bt-border-strong)"
+                      fontSize="12px"
+                      fontWeight="600"
+                      leftIcon={
+                        copiedRef ? (
+                          <RiCheckLine size={14} color="#4ADE80" />
+                        ) : (
+                          <RiFileCopyLine size={14} />
+                        )
+                      }
+                      onClick={copyReferralLink}
+                    >
+                      {copiedRef ? "Copied" : "Copy link"}
+                    </Button>
+                    <Button
+                      as="a"
+                      href={`https://x.com/intent/tweet?text=${shareText}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      size="sm"
+                      h="36px"
+                      px={3}
+                      rounded="8px"
+                      bg="var(--bt-surface)"
+                      color="var(--bt-ink)"
+                      border="1px solid var(--bt-border-strong)"
+                      fontSize="12px"
+                      fontWeight="600"
+                      leftIcon={<RiShareLine size={14} />}
+                    >
+                      Share
+                    </Button>
+                  </HStack>
+                </Flex>
+              </Box>
             </Stack>
           )}
         </Stack>

@@ -15,6 +15,9 @@ interface Props {
 
 export function Seo({title = SITE_TITLE,description = SITE_DESCRIPTION}: Props) {
   const origin = SITE_URL;
+  const ogImage = `${SITE_URL}api/og?title=${encodeURIComponent(
+    title
+  )}&subtitle=${encodeURIComponent(description)}`;
   return (
     <DefaultSeo
       title={title}
@@ -22,24 +25,24 @@ export function Seo({title = SITE_TITLE,description = SITE_DESCRIPTION}: Props) 
       titleTemplate={`%s | ${description}`}
       description={SITE_FULL_DESCRIPTION}
       canonical={origin}
-      themeColor={'#101212'}
-      defaultOpenGraphImageWidth={512}
-      defaultOpenGraphImageHeight={512}
+      themeColor={'#080B10'}
+      defaultOpenGraphImageWidth={1200}
+      defaultOpenGraphImageHeight={630}
       openGraph={{
         type: 'website',
         siteName: SITE_TITLE,
         url: origin,
         description: SITE_FULL_DESCRIPTION,
-        defaultImageHeight: 512,
-        defaultImageWidth: 512,
+        defaultImageHeight: 630,
+        defaultImageWidth: 1200,
         title: SITE_TITLE,
         images: [
           {
-            url: `${SITE_URL}logos/logo.png`,
+            url: ogImage,
             alt: `${SITE_TITLE} Open Graph Image`,
-            width: 512,
-            height: 512,
-            secureUrl: SITE_URL + 'logos/logo.png',
+            width: 1200,
+            height: 630,
+            secureUrl: ogImage,
             type: 'image/png'
           }
         ]
@@ -47,7 +50,7 @@ export function Seo({title = SITE_TITLE,description = SITE_DESCRIPTION}: Props) 
       twitter={{
         handle: `@${SOCIAL_TWITTER}`,
         site: `@${SOCIAL_TWITTER}`,
-        cardType: 'summary',
+        cardType: 'summary_large_image',
       }}
       additionalLinkTags={[
         {

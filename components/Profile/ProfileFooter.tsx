@@ -1,12 +1,14 @@
 import { Box, Container, Link, Text } from "@chakra-ui/react";
 import NextLink from "next/link";
-import { roundAtom, lightModeAtom } from "core/atoms";
+import { roundAtom, lightModeAtom, nameAtom } from "core/atoms";
 import { useAtomValue } from "jotai";
 import { Logo } from "components/logos";
 
 export default function ProfileFooter() {
   const round = useAtomValue(roundAtom);
   const lightMode = useAtomValue(lightModeAtom);
+  const domainName = useAtomValue(nameAtom);
+  const refHref = domainName ? `/?ref=${encodeURIComponent(domainName)}` : "/";
 
   return (
     <Box
@@ -31,7 +33,7 @@ export default function ProfileFooter() {
         <Link
           as={NextLink}
           id="app-footer"
-          href="/"
+          href={refHref}
           fontWeight="700"
           _hover={{ textDecoration: "underline" }}
         >

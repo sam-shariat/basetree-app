@@ -32,7 +32,9 @@ const SOCIAL_ITEMS = [
 ];
 
 const NAV_LINKS = [
+  { label: "Explore", href: "/explore" },
   { label: "Claim", href: "/app" },
+  { label: "Pricing", href: "/#pricing" },
   { label: "My Basenames", href: "/names" },
   { label: "Terms of Use", href: "/terms" },
   { label: "Privacy Policy", href: "/privacy" },

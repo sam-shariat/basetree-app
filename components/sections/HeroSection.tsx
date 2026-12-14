@@ -19,6 +19,10 @@ import { RiArrowRightLine, RiExternalLinkLine } from "react-icons/ri";
 import { main_addresses } from "core/utils/contractAddresses";
 import { ipfsCheckedUrl } from "core/utils";
 import { getBasenameText } from "core/lib/ens";
+import {
+  normalizeBasenameLabel,
+  type BasenameAvailabilityResult,
+} from "core/lib/basenames/registrar";
 import AiAssistant from "components/Profile/AiAssistant";
 
 interface LiveProfileSnapshot {
@@ -32,6 +36,9 @@ const PRESET_NAMES = ["basetree.base.eth", "jesse.base.eth", "0xsamy.base.eth"];
 export default function HeroSection() {
   const [activeName, setActiveName] = useState("basetree.base.eth");
   const [searchInput, setSearchInput] = useState("");
+  const [checkingName, setCheckingName] = useState(false);
+  const [checkResult, setCheckResult] = useState<BasenameAvailabilityResult | null>(null);
+  const [checkError, setCheckError] = useState("");
   const [snapshot, setSnapshot] = useState<LiveProfileSnapshot>({
     name: "basetree.base.eth",
     display: "Basetree",
@@ -59,13 +66,37 @@ export default function HeroSection() {
     };
   }, [activeName]);
 
-  const handleLoadCustomName = (e: React.FormEvent) => {
+  const handleLoadCustomName = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = searchInput.trim().toLowerCase();
     if (!cleaned) return;
-    const normalized = cleaned.includes(".") ? cleaned : `${cleaned}.base.eth`;
-    setActiveName(normalized);
-    setSearchInput("");
+    setCheckError("");
+    const norm = normalizeBasenameLabel(cleaned);
+    if (!norm.ok) {
+      const fallbackDomain = cleaned.includes(".") ? cleaned : `${cleaned}.base.eth`;
+      setCheckResult(null);
+      setActiveName(fallbackDomain);
+      return;
+    }
+
+    setCheckingName(true);
+    try {
+      const res = await fetch(`/api/basenames/check?name=${encodeURIComponent(norm.label)}&years=1`);
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        const result = data as BasenameAvailabilityResult;
+        setCheckResult(result);
+        if (!result.available) {
+          setActiveName(result.fullName);
+        }
+      } else {
+        setCheckError(data?.error || "Could not check availability right now.");
+      }
+    } catch {
+      setCheckError("Could not check availability right now.");
+    } finally {
+      setCheckingName(false);
+    }
   };
 
   return (
@@ -228,13 +259,17 @@ export default function HeroSection() {
                 })}
               </Wrap>
 
-              <Box as="form" onSubmit={handleLoadCustomName} maxW="420px">
+              <Box as="form" onSubmit={handleLoadCustomName} maxW="460px">
                 <HStack spacing={2}>
                   <Input
                     value={searchInput}
-                    onChange={(e) => setSearchInput(e.currentTarget.value)}
-                    placeholder="Try any .base.eth name…"
-                    h="40px"
+                    onChange={(e) => {
+                      setSearchInput(e.currentTarget.value);
+                      if (checkResult) setCheckResult(null);
+                      if (checkError) setCheckError("");
+                    }}
+                    placeholder="Search or inspect any .base.eth name…"
+                    h="44px"
                     rounded="10px"
                     bg="var(--bt-surface)"
                     border="1px solid var(--bt-border-strong)"
@@ -249,7 +284,7 @@ export default function HeroSection() {
                   />
                   <Button
                     type="submit"
-                    h="40px"
+                    h="44px"
                     px={4}
                     rounded="10px"
                     bg="var(--bt-surface-2)"
@@ -257,11 +292,90 @@ export default function HeroSection() {
                     border="1px solid var(--bt-border-strong)"
                     fontSize="13px"
                     fontWeight="600"
+                    isLoading={checkingName}
                     _hover={{ borderColor: "var(--bt-accent)" }}
                   >
-                    Load
+                    Check
                   </Button>
                 </HStack>
+
+                {checkError && (
+                  <Text mt={2} fontSize="12.5px" color="var(--bt-err)">
+                    {checkError}
+                  </Text>
+                )}
+
+                {checkResult && (
+                  <Flex
+                    mt={2.5}
+                    p={3}
+                    rounded="10px"
+                    bg="var(--bt-surface)"
+                    border="1px solid"
+                    borderColor={checkResult.available ? "rgba(34, 197, 94, 0.45)" : "var(--bt-border-strong)"}
+                    align="center"
+                    justify="space-between"
+                    gap={3}
+                    flexWrap="wrap"
+                  >
+                    <Stack spacing={0.5} minW={0}>
+                      <Text fontFamily="mono" fontSize="13px" fontWeight="600" color="var(--bt-ink)">
+                        {checkResult.fullName}
+                      </Text>
+                      <Text fontSize="12px" color={checkResult.available ? "#4ADE80" : "var(--bt-ink-muted)"}>
+                        {checkResult.available
+                          ? checkResult.priceUsd !== null
+                            ? `Available · $${checkResult.priceUsd.toFixed(2)}/yr (0% BaseTree fee)`
+                            : `Available · ${checkResult.priceEth} ETH/yr (0% BaseTree fee)`
+                          : "Registered · Loaded live in agent console"}
+                      </Text>
+                    </Stack>
+                    {checkResult.available ? (
+                      <Button
+                        as={NextLink}
+                        href={`/app?claim=${encodeURIComponent(checkResult.label)}`}
+                        h="38px"
+                        px={4}
+                        rounded="9px"
+                        bg="var(--bt-accent)"
+                        color="#FFFFFF"
+                        fontSize="12.5px"
+                        fontWeight="600"
+                        _hover={{ bg: "var(--bt-accent-hover)" }}
+                      >
+                        Mint now
+                      </Button>
+                    ) : (
+                      <HStack spacing={2}>
+                        <Button
+                          as={NextLink}
+                          href={`/${checkResult.fullName}`}
+                          h="38px"
+                          px={3}
+                          rounded="9px"
+                          bg="var(--bt-surface-2)"
+                          color="var(--bt-ink)"
+                          border="1px solid var(--bt-border-strong)"
+                          fontSize="12px"
+                        >
+                          Profile
+                        </Button>
+                        <Button
+                          as={NextLink}
+                          href={`/name/${checkResult.fullName}`}
+                          h="38px"
+                          px={3}
+                          rounded="9px"
+                          bg="var(--bt-accent)"
+                          color="#FFFFFF"
+                          fontSize="12px"
+                        >
+                          Edit in Studio
+                        </Button>
+                      </HStack>
+                    )}
+                  </Flex>
+                )}
               </Box>
             </Stack>
           </Stack>

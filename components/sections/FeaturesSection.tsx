@@ -13,6 +13,18 @@ import NextLink from "next/link";
 import { LinkIcon } from "components/logos";
 import { ChainLogo, TokenLogo } from "components/TokenLogo";
 import { FAQ } from "../ui/FAQ";
+import {
+  BASENAME_REGISTRATION_MARKUP_BPS,
+  FREE_COPILOT_LIMIT,
+  FREE_CUSTOM_SKILLS_LIMIT,
+  FREE_MONTHLY_CHAT_LIMIT,
+  PRO_ANNUAL_USDC,
+  PRO_COPILOT_LIMIT,
+  PRO_CUSTOM_SKILLS_LIMIT,
+  PRO_CUSTOM_TOOLS_LIMIT,
+  PRO_MONTHLY_CHAT_LIMIT,
+  PRO_MONTHLY_USDC,
+} from "core/lib/billing/plans";
 
 const CAPABILITIES = [
   {
@@ -189,8 +201,8 @@ export default function FeaturesSection() {
                 Everything stored on your Basename resolver.
               </Heading>
               <Text fontSize="16px" color="var(--bt-ink-muted)" lineHeight="1.6">
-                No custodial account or monthly subscription. Your profile is
-                readable by any ENS-compatible app on Base.
+                No custodial account or lock-in. Publishing on Base costs only
+                network gas — upgrade only when your agent needs higher Pro scale.
               </Text>
             </Stack>
 
@@ -327,6 +339,162 @@ export default function FeaturesSection() {
                   </Text>
                 </Stack>
               ))}
+            </SimpleGrid>
+          </Stack>
+        </Container>
+      </Box>
+
+      {/* Section 3.5: Transparent Free vs BaseTree Pro Pricing */}
+      <Box
+        as="section"
+        id="pricing"
+        py={[16, 20, 24]}
+        bg="var(--bt-bg)"
+        borderBottom="1px solid var(--bt-border)"
+      >
+        <Container maxW="1200px" px={[4, 6, 8]}>
+          <Stack spacing={10}>
+            <Flex
+              direction={["column", "column", "row"]}
+              justify="space-between"
+              align={["flex-start", "flex-start", "flex-end"]}
+              gap={4}
+            >
+              <Stack spacing={2.5} maxW="620px">
+                <Text
+                  fontFamily="mono"
+                  fontSize="12px"
+                  textTransform="uppercase"
+                  letterSpacing="0.08em"
+                  color="var(--bt-accent-hover)"
+                >
+                  Transparent Plans
+                </Text>
+                <Heading
+                  as="h2"
+                  fontFamily="heading"
+                  fontSize={["28px", "34px", "40px"]}
+                  fontWeight="700"
+                  letterSpacing="-0.03em"
+                  color="var(--bt-ink)"
+                >
+                  Free on-chain Studio. Pro for agent scale.
+                </Heading>
+                <Text fontSize="15.5px" color="var(--bt-ink-muted)" lineHeight="1.6">
+                  Registering a `.base.eth` name always carries a{" "}
+                  <Box as="span" fontFamily="mono" color="var(--bt-ink)">
+                    {BASENAME_REGISTRATION_MARKUP_BPS}%
+                  </Box>{" "}
+                  BaseTree markup. Upgrade individual Basenames anytime in Base USDC.
+                </Text>
+              </Stack>
+              <Button
+                as="a"
+                href="/pricing.md"
+                variant="outline"
+                h="40px"
+                px={4}
+                rounded="10px"
+                fontFamily="mono"
+                fontSize="12px"
+                borderColor="var(--bt-border-strong)"
+                color="var(--bt-ink-muted)"
+                _hover={{ color: "var(--bt-ink)", borderColor: "var(--bt-accent)" }}
+              >
+                /pricing.md
+              </Button>
+            </Flex>
+
+            <SimpleGrid columns={[1, 1, 2]} spacing={6}>
+              <Stack
+                p={7}
+                spacing={5}
+                rounded="16px"
+                bg="var(--bt-surface)"
+                border="1px solid var(--bt-border)"
+                justify="space-between"
+              >
+                <Stack spacing={4}>
+                  <Flex justify="space-between" align="baseline" gap={2}>
+                    <Heading as="h3" fontFamily="heading" fontSize="22px" color="var(--bt-ink)">
+                      Free
+                    </Heading>
+                    <Text fontFamily="mono" fontSize="24px" fontWeight="700" color="var(--bt-ink)">
+                      $0
+                    </Text>
+                  </Flex>
+                  <Text fontSize="14px" color="var(--bt-ink-muted)">
+                    Full on-chain Basename profile, visual Studio editor, and live visitor agent.
+                  </Text>
+                  <Stack spacing={2.5} fontSize="14px" color="var(--bt-ink-muted)">
+                    <Text>• {FREE_MONTHLY_CHAT_LIMIT} visitor AI messages / month</Text>
+                    <Text>• {FREE_COPILOT_LIMIT} Studio AI Copilot runs / month</Text>
+                    <Text>• {FREE_CUSTOM_SKILLS_LIMIT} custom slash skill</Text>
+                    <Text>• {BASENAME_REGISTRATION_MARKUP_BPS}% Basename minting markup</Text>
+                    <Text>• Any-token EVM, Solana &amp; Bitcoin payment cards</Text>
+                  </Stack>
+                </Stack>
+                <Button
+                  as={NextLink}
+                  href="/app"
+                  h="44px"
+                  rounded="10px"
+                  bg="var(--bt-surface-2)"
+                  color="var(--bt-ink)"
+                  border="1px solid var(--bt-border-strong)"
+                  fontWeight="600"
+                  _hover={{ borderColor: "var(--bt-accent)" }}
+                >
+                  Start Free with a Basename
+                </Button>
+              </Stack>
+
+              <Stack
+                p={7}
+                spacing={5}
+                rounded="16px"
+                bg="var(--bt-surface)"
+                border="1px solid rgba(0, 82, 255, 0.55)"
+                justify="space-between"
+              >
+                <Stack spacing={4}>
+                  <Flex justify="space-between" align="baseline" gap={2} flexWrap="wrap">
+                    <Heading as="h3" fontFamily="heading" fontSize="22px" color="var(--bt-ink)">
+                      BaseTree Pro
+                    </Heading>
+                    <HStack spacing={2} align="baseline">
+                      <Text fontFamily="mono" fontSize="24px" fontWeight="700" color="#FFFFFF">
+                        ${PRO_MONTHLY_USDC}
+                      </Text>
+                      <Text fontFamily="mono" fontSize="12px" color="var(--bt-ink-muted)">
+                        USDC / mo or ${PRO_ANNUAL_USDC}/yr
+                      </Text>
+                    </HStack>
+                  </Flex>
+                  <Text fontSize="14px" color="var(--bt-ink-muted)">
+                    High-volume AI capacity, 0% fee on paid x402 skills, and Requests Inbox automation.
+                  </Text>
+                  <Stack spacing={2.5} fontSize="14px" color="var(--bt-ink)">
+                    <Text>• {PRO_MONTHLY_CHAT_LIMIT.toLocaleString("en-US")} visitor AI messages / month</Text>
+                    <Text>• {PRO_COPILOT_LIMIT} Studio AI Copilot runs / month</Text>
+                    <Text>• Up to {PRO_CUSTOM_SKILLS_LIMIT} custom skills &amp; {PRO_CUSTOM_TOOLS_LIMIT} HTTPS API tools</Text>
+                    <Text>• Discord, Slack &amp; JSON webhooks for Requests Inbox alerts</Text>
+                    <Text>• 0% platform cut on x402 Base USDC skill unlocks</Text>
+                  </Stack>
+                </Stack>
+                <Button
+                  as={NextLink}
+                  href="/names"
+                  h="44px"
+                  rounded="10px"
+                  bg="var(--bt-accent)"
+                  color="#FFFFFF"
+                  fontWeight="600"
+                  _hover={{ bg: "var(--bt-accent-hover)" }}
+                >
+                  Upgrade in Studio
+                </Button>
+              </Stack>
             </SimpleGrid>
           </Stack>
         </Container>

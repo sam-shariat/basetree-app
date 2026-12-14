@@ -1,6 +1,5 @@
 import type { NextPage } from "next";
 import Head from "next/head";
-import ClaimSection from "components/sections/ClaimSection";
 import {
   SITE_DESCRIPTION,
   SITE_URL,
@@ -8,22 +7,27 @@ import {
   SITE_KEYWORDS,
 } from "core/utils/constants";
 import { Seo } from "components/Layout/Seo";
-import IntroSection from "components/sections/IntroSection";
 import HeroSection from "components/sections/HeroSection";
 import FeaturesSection from "components/sections/FeaturesSection";
-import TemplatesSection from "@/components/sections/TemplatesSection";
+import { FAQ_SCHEMA_ITEMS } from "components/ui/FAQ";
+import { buildHomeJsonLd } from "core/lib/ai/rootDiscovery";
 
 const Home: NextPage = () => {
+  const ogImage = `${SITE_URL}api/og?title=${encodeURIComponent(
+    SITE_TITLE
+  )}&subtitle=${encodeURIComponent(SITE_DESCRIPTION)}`;
+  const jsonLdGraph = buildHomeJsonLd(SITE_URL, FAQ_SCHEMA_ITEMS);
+
   return (
     <>
       <Head>
         <meta name="description" content={SITE_DESCRIPTION} />
         <meta name="keywords" content={SITE_KEYWORDS} />
         <meta name="author" content="BaseTree" />
-        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={SITE_TITLE} />
         <meta name="twitter:description" content={SITE_DESCRIPTION} />
-        <meta name="twitter:image" content={SITE_URL + "logos/logo.png"} />
+        <meta name="twitter:image" content={ogImage} />
         <link rel="icon" type="image/png" href="/logos/logo.png" />
         <link
           rel="apple-touch-icon"
@@ -50,21 +54,14 @@ const Home: NextPage = () => {
         <meta name="fc:frame:button:3:action" content="link" />
         <meta name="fc:frame:button:3:target" content={`${SITE_URL}names`} />
 
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdGraph) }}
+        />
       </Head>
       <Seo />
       <HeroSection />
-      {/* <TemplatesSection /> */}
-      {/* <IntroSection /> */}
       <FeaturesSection />
-      {/* <EarlyAdopterSection /> */}
-      {/* <IntroSection />
-      <FeaturesSection /> */}
-      {/* <ParticipationSection />
-      <ManageSection />
-      <ProfileSection /> */}
-      {/* <NSSection />
-      <RoadmapSection />
-      <AboutSection /> */}
     </>
   );
 };

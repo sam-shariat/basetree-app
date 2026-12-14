@@ -38,6 +38,10 @@ import { ChainLogo, TokenLogo } from "components/TokenLogo";
 import SwapToPayPanel from "components/Profile/SwapToPayPanel";
 import { BASE_BUILDER_DATA_SUFFIX } from "core/lib/builderCode";
 import {
+  clearStoredReferrer,
+  getStoredReferrer,
+} from "core/lib/billing/referralClient";
+import {
   ERC20_TRANSFER_ABI,
   getDefaultUsdcToken,
   getNativeTokenOption,
@@ -430,6 +434,33 @@ export default function RegisterBasenameCard({
         duration: 6000,
         isClosable: true,
       });
+
+      const referrer = getStoredReferrer();
+      if (referrer && address && referrer !== fullName.toLowerCase()) {
+        fetch("/api/referrals/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            referrerBasename: referrer,
+            referredBasename: fullName,
+            referredWallet: address,
+            txHash: hash,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data?.ok) {
+              clearStoredReferrer();
+              toast({
+                status: "success",
+                title: `+${data.referredCreditsAwarded} bonus AI messages unlocked!`,
+                description: `Referral credited with ${referrer}.`,
+                duration: 5000,
+              });
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err: any) {
       console.error("[basetree:register-basename] error:", err);
       toast({
@@ -966,13 +997,19 @@ export default function RegisterBasenameCard({
             {isConnected ? (
               <Stack spacing={2}>
                 <Button
-                  h="46px"
+                  minH="46px"
+                  h="auto"
                   w="100%"
+                  px={4}
+                  py={2.5}
+                  whiteSpace="normal"
+                  textAlign="center"
                   rounded="11px"
                   bg="var(--bt-accent)"
                   color="#FFFFFF"
                   fontWeight="600"
-                  fontSize="14.5px"
+                  fontSize={["13px", "14.5px"]}
+                  lineHeight="1.3"
                   isLoading={isRegistering}
                   loadingText={txStage || "Registering…"}
                   isDisabled={isLoadingQuote || hasInsufficientEth}

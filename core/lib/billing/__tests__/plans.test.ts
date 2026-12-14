@@ -1,3 +1,4 @@
+import { isShowcaseExemptBasename, monthlyQuotaMessage } from "../plans.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -31,6 +32,7 @@ test("Free tier enforces 30 monthly visitor messages, 3 copilot runs, 1 custom s
   assert.equal(free.copilotLimit, 3);
   assert.equal(free.customSkillsLimit, 1);
   assert.equal(free.customWebhooksEnabled, false);
+  assert.equal(free.x402PlatformFeeBps, 0);
   assert.equal(free.basenameMarkupBps, 0);
 
   const pro = getPlanEntitlements("pro");
@@ -84,4 +86,16 @@ test("Free tier Studio Copilot allows 3 runs and blocks the 4th", async () => {
   const blocked = await checkAndConsumeCopilotQuota("0xsamy.base.eth", store, now);
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.status.copilotRemaining, 0);
+});
+
+test("quota messages match finite Free and Pro allowances without suggesting Pro upgrade to itself", () => {
+  assert.match(monthlyQuotaMessage("owner.base.eth", "chat", 30, "free"), /30 AI messages/);
+  assert.match(monthlyQuotaMessage("owner.base.eth", "studio", 500, "pro"), /500 Studio assistant requests/);
+  assert.doesNotMatch(monthlyQuotaMessage("owner.base.eth", "studio", 500, "pro"), /upgrade|unlimited/i);
+});
+
+test("showcase exempt basenames bypass Free quota cap while normal profiles remain metered", () => {
+  assert.equal(isShowcaseExemptBasename("basetree.base.eth"), true);
+  assert.equal(isShowcaseExemptBasename("BaseTree"), true);
+  assert.equal(isShowcaseExemptBasename("0xsamy.base.eth"), false);
 });

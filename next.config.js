@@ -37,6 +37,14 @@ const nextConfig = {
   async rewrites() {
     return [
       {
+        source: "/llms.txt",
+        destination: "/api/llms-root",
+      },
+      {
+        source: "/pricing.md",
+        destination: "/api/pricing-md",
+      },
+      {
         source: "/.well-known/agent.json",
         destination: "/api/well-known-agent",
       },

@@ -110,7 +110,7 @@ export const IPFS_URLS = [
 export const SIGN_MESSAGE =
   "Welcome to BaseTree. By signing this message, you agree with our terms and conditions. timestamp=";
 
-export const MAX_FILE_UPLOAD = 5242880;
+export const MAX_FILE_UPLOAD = 3 * 1024 * 1024;
 
 export const DONATE_VALUES: any = {
   ethereum: ["0.001", "0.01", "0.1"],

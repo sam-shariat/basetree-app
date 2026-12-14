@@ -8,7 +8,7 @@ export default function LogoLink() {
       <Flex
         id="header-logo"
         align="center"
-        gap={2.5}
+        gap={[2, 2.5]}
         py={1}
         px={1}
         rounded="lg"
@@ -19,7 +19,7 @@ export default function LogoLink() {
         <Text
           fontFamily="heading"
           fontWeight="700"
-          fontSize="xl"
+          fontSize={["18px", "20px"]}
           letterSpacing="-0.03em"
           color="var(--bt-ink)"
         >

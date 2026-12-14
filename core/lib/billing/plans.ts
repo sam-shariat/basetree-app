@@ -108,7 +108,32 @@ export function getPlanEntitlements(tier: BillingTier): PlanEntitlements {
     deepToolsEnabled: false,
     customWebhooksEnabled: false,
     hideBrandingAllowed: false,
-    x402PlatformFeeBps: 500, // 5% standard fee on Free, 0% on Pro
+    x402PlatformFeeBps: 0, // 100% direct Base USDC transfers on both Free and Pro
     basenameMarkupBps: BASENAME_REGISTRATION_MARKUP_BPS,
   };
+}
+
+/** Both tiers have finite allowances; Pro must never be told to upgrade to itself. */
+export function monthlyQuotaMessage(name: string, kind: "chat" | "studio", limit: number, plan: string): string {
+  const noun = kind === "studio" ? "Studio assistant requests" : "AI messages";
+  return `${name} has reached its monthly allowance of ${limit} ${noun}. ${plan === "pro" ? "Your allowance resets next month." : "The owner can earn +50 bonus AI messages per referral or upgrade to BaseTree Pro in Studio."}`;
+}
+
+const DEFAULT_SHOWCASE_BASENAMES = ["basetree.base.eth"];
+
+/**
+ * Showcase demo Basenames (used in the landing Hero live agent console) bypass
+ * the 30/mo Free visitor cap while remaining guarded by per-IP rate limiting.
+ */
+export function isShowcaseExemptBasename(rawName: string): boolean {
+  const cleaned = String(rawName || "").trim().toLowerCase();
+  if (!cleaned) return false;
+  const normalized = cleaned.includes(".") ? cleaned : `${cleaned}.base.eth`;
+  const configured = (process.env.BASETREE_SHOWCASE_NAMES || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .map((s) => (s.includes(".") ? s : `${s}.base.eth`));
+  const allow = new Set([...DEFAULT_SHOWCASE_BASENAMES, ...configured]);
+  return allow.has(normalized);
 }

@@ -23,7 +23,9 @@ import LogoLink from "./LogoLink";
 import Footer from "./Footer";
 
 const NAV_ITEMS = [
+  { label: "Explore", href: "/explore" },
   { label: "Claim", href: "/app" },
+  { label: "Pricing", href: "/#pricing" },
   { label: "My Basenames", href: "/names" },
 ];
 
@@ -43,7 +45,7 @@ export default function Header() {
       borderBottom="1px solid var(--bt-border)"
     >
       <Container maxW="1200px" px={[4, 6, 8]} h="68px">
-        <Flex h="100%" align="center" justify="space-between" gap={4}>
+        <Flex h="100%" align="center" justify="space-between" gap={[2, 4]}>
           <Flex align="center" gap={[4, 6, 10]}>
             <LogoLink />
 
@@ -76,7 +78,7 @@ export default function Header() {
             </HStack>
           </Flex>
 
-          <HStack spacing={2.5}>
+          <HStack spacing={[2, 2.5]}>
             <Box
               display={["none", "none", "flex"]}
               alignItems="center"
@@ -98,6 +100,7 @@ export default function Header() {
 
             <IconButton
               display={["inline-flex", "inline-flex", "none"]}
+              h="44px" minW="44px"
               aria-label="Open menu"
               aria-expanded={isOpen}
               variant="ghost"

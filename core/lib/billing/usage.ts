@@ -28,6 +28,12 @@ export interface ProSubscriptionRecord {
   amountUsdc: string;
 }
 
+export interface ReferralUsageStats {
+  qualifiedCount: number;
+  totalEarned: number;
+  totalUsed: number;
+}
+
 export interface BasenameBillingStatus {
   basename: string;
   plan: BillingTier;
@@ -37,9 +43,16 @@ export interface BasenameBillingStatus {
   chatUsed: number;
   chatLimit: number;
   chatRemaining: number;
+  bonusCredits: number;
+  totalRemainingMessages: number;
+  referrals?: ReferralUsageStats;
   copilotUsed: number;
   copilotLimit: number;
   copilotRemaining: number;
+  insights?: {
+    dealDeskLeads: number;
+    x402Unlocks: number;
+  };
   entitlements: PlanEntitlements;
   treasuryAddress: Address;
   usdcAddress: Address;
@@ -51,6 +64,13 @@ export interface BillingStore {
   setSubscription(basename: string, sub: ProSubscriptionRecord): Promise<void>;
   getCounter(key: string): Promise<number>;
   incrementCounter(key: string): Promise<number>;
+  incrementCounterBy(
+    key: string,
+    delta: number,
+    persistNoExpiry?: boolean
+  ): Promise<number>;
+  getJson<T = unknown>(key: string): Promise<T | null>;
+  setJson<T = unknown>(key: string, value: T): Promise<void>;
   isTxConsumed(txHash: string): Promise<boolean>;
   markTxConsumed(
     txHash: string,
@@ -61,6 +81,7 @@ export interface BillingStore {
 interface PersistedBillingFile {
   subscriptions: Record<string, ProSubscriptionRecord>;
   counters: Record<string, number>;
+  jsonStore?: Record<string, unknown>;
   consumedTxs: Record<
     string,
     { basename: string; cycle: BillingPlanCycle; activatedAt: number }
@@ -83,6 +104,7 @@ export function getCurrentMonthKey(nowMs: number = Date.now()): string {
 export function createMemoryBillingStore(): BillingStore {
   const subscriptions = new Map<string, ProSubscriptionRecord>();
   const counters = new Map<string, number>();
+  const jsonStore = new Map<string, string>();
   const consumedTxs = new Map<
     string,
     { basename: string; cycle: BillingPlanCycle; activatedAt: number }
@@ -102,6 +124,23 @@ export function createMemoryBillingStore(): BillingStore {
       const next = (counters.get(key) ?? 0) + 1;
       counters.set(key, next);
       return next;
+    },
+    async incrementCounterBy(key, delta) {
+      const next = (counters.get(key) ?? 0) + delta;
+      counters.set(key, next);
+      return next;
+    },
+    async getJson<T = unknown>(key: string) {
+      const raw = jsonStore.get(key);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return null;
+      }
+    },
+    async setJson<T = unknown>(key: string, value: T) {
+      jsonStore.set(key, JSON.stringify(value));
     },
     async isTxConsumed(txHash) {
       return consumedTxs.has(txHash.toLowerCase());
@@ -123,6 +162,7 @@ export function createFileBillingStore(filePath?: string): BillingStore {
   let memoryFallback: PersistedBillingFile = {
     subscriptions: {},
     counters: {},
+    jsonStore: {},
     consumedTxs: {},
   };
 
@@ -135,6 +175,7 @@ export function createFileBillingStore(filePath?: string): BillingStore {
           memoryFallback = {
             subscriptions: parsed.subscriptions || {},
             counters: parsed.counters || {},
+            jsonStore: parsed.jsonStore || {},
             consumedTxs: parsed.consumedTxs || {},
           };
         }
@@ -175,6 +216,24 @@ export function createFileBillingStore(filePath?: string): BillingStore {
       state.counters[key] = next;
       writeState(state);
       return next;
+    },
+    async incrementCounterBy(key, delta) {
+      const state = readState();
+      const next = (state.counters[key] ?? 0) + delta;
+      state.counters[key] = next;
+      writeState(state);
+      return next;
+    },
+    async getJson<T = unknown>(key: string) {
+      const state = readState();
+      const val = state.jsonStore?.[key];
+      return (val as T | undefined) ?? null;
+    },
+    async setJson<T = unknown>(key: string, value: T) {
+      const state = readState();
+      if (!state.jsonStore) state.jsonStore = {};
+      state.jsonStore[key] = value;
+      writeState(state);
     },
     async isTxConsumed(txHash) {
       const state = readState();
@@ -242,6 +301,25 @@ function createUpstashKvBillingStore(
       await cmd(["EXPIRE", `bt:pro:cnt:${key}`, 45 * 24 * 3600]).catch(() => {});
       return Number(val) || 1;
     },
+    async incrementCounterBy(key, delta, persistNoExpiry = false) {
+      const val = await cmd<number>(["INCRBY", `bt:pro:cnt:${key}`, delta]);
+      if (!persistNoExpiry) {
+        await cmd(["EXPIRE", `bt:pro:cnt:${key}`, 45 * 24 * 3600]).catch(() => {});
+      }
+      return Number(val) || 0;
+    },
+    async getJson<T = unknown>(key: string) {
+      const raw = await cmd<string | null>(["GET", `bt:pro:json:${key}`]);
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return null;
+      }
+    },
+    async setJson<T = unknown>(key: string, value: T) {
+      await cmd(["SET", `bt:pro:json:${key}`, JSON.stringify(value)]);
+    },
     async isTxConsumed(txHash) {
       const val = await cmd<string | null>([
         "GET",
@@ -287,16 +365,28 @@ export async function getBasenameBillingStatus(
   const monthKey = getCurrentMonthKey(nowMs);
   const chatKey = `chat:${basename}:${monthKey}`;
   const copilotKey = `copilot:${basename}:${monthKey}`;
+  const dealDeskKey = `dealdesk:${basename}:${monthKey}`;
+  const x402Key = `x402:${basename}:${monthKey}`;
 
-  const [sub, chatUsed, copilotUsed] = await Promise.all([
-    store.getSubscription(basename),
-    store.getCounter(chatKey),
-    store.getCounter(copilotKey),
-  ]);
+  const creditsKey = `credits:${basename}`;
+  const refStatsKey = `ref:stats:${basename}`;
+
+  const [sub, chatUsed, copilotUsed, dealDeskLeads, x402Unlocks, rawCredits, rawRefStats] =
+    await Promise.all([
+      store.getSubscription(basename),
+      store.getCounter(chatKey),
+      store.getCounter(copilotKey),
+      store.getCounter(dealDeskKey),
+      store.getCounter(x402Key),
+      store.getCounter(creditsKey),
+      store.getJson<ReferralUsageStats>(refStatsKey),
+    ]);
 
   const isPro = Boolean(sub && sub.expiresAt > nowMs);
   const plan: BillingTier = isPro ? "pro" : "free";
   const entitlements = getPlanEntitlements(plan);
+  const chatRemaining = Math.max(0, entitlements.monthlyChatLimit - chatUsed);
+  const bonusCredits = Math.max(0, rawCredits);
 
   return {
     basename,
@@ -306,10 +396,21 @@ export async function getBasenameBillingStatus(
     subscription: isPro ? sub : null,
     chatUsed,
     chatLimit: entitlements.monthlyChatLimit,
-    chatRemaining: Math.max(0, entitlements.monthlyChatLimit - chatUsed),
+    chatRemaining,
+    bonusCredits,
+    totalRemainingMessages: chatRemaining + bonusCredits,
+    referrals: {
+      qualifiedCount: Number(rawRefStats?.qualifiedCount || 0),
+      totalEarned: Number(rawRefStats?.totalEarned || 0),
+      totalUsed: Number(rawRefStats?.totalUsed || 0),
+    },
     copilotUsed,
     copilotLimit: entitlements.copilotLimit,
     copilotRemaining: Math.max(0, entitlements.copilotLimit - copilotUsed),
+    insights: {
+      dealDeskLeads,
+      x402Unlocks,
+    },
     entitlements,
     treasuryAddress: getBaseTreeTreasuryAddress(),
     usdcAddress: PRO_BASE_USDC_ADDRESS,
@@ -321,19 +422,66 @@ export async function checkAndConsumeChatQuota(
   rawBasename: string,
   store: BillingStore = getDefaultBillingStore(),
   nowMs: number = Date.now()
-): Promise<{ allowed: boolean; status: BasenameBillingStatus }> {
+): Promise<{ allowed: boolean; usedBonusCredit?: boolean; status: BasenameBillingStatus }> {
   const status = await getBasenameBillingStatus(rawBasename, store, nowMs);
-  if (status.chatUsed >= status.chatLimit) {
-    return { allowed: false, status };
-  }
   const chatKey = `chat:${status.basename}:${status.monthKey}`;
+
+  // Atomic increment then check; roll back if monthly limit already reached
   const nextUsed = await store.incrementCounter(chatKey);
+  if (nextUsed <= status.chatLimit) {
+    const chatRemaining = Math.max(0, status.chatLimit - nextUsed);
+    return {
+      allowed: true,
+      usedBonusCredit: false,
+      status: {
+        ...status,
+        chatUsed: nextUsed,
+        chatRemaining,
+        totalRemainingMessages: chatRemaining + status.bonusCredits,
+      },
+    };
+  }
+
+  await store.incrementCounterBy(chatKey, -1);
+
+  // Fall back to rollover referral bonus credits when monthly allowance is exhausted
+  const creditsKey = `credits:${status.basename}`;
+  const nextCredits = await store.incrementCounterBy(creditsKey, -1, true);
+  if (nextCredits >= 0) {
+    const prevStats = (await store.getJson<ReferralUsageStats>(
+      `ref:stats:${status.basename}`
+    )) || { qualifiedCount: 0, totalEarned: 0, totalUsed: 0 };
+    const nextStats: ReferralUsageStats = {
+      qualifiedCount: Number(prevStats.qualifiedCount || 0),
+      totalEarned: Number(prevStats.totalEarned || 0),
+      totalUsed: Number(prevStats.totalUsed || 0) + 1,
+    };
+    await store.setJson(`ref:stats:${status.basename}`, nextStats).catch(() => {});
+
+    return {
+      allowed: true,
+      usedBonusCredit: true,
+      status: {
+        ...status,
+        chatUsed: status.chatLimit,
+        chatRemaining: 0,
+        bonusCredits: nextCredits,
+        totalRemainingMessages: nextCredits,
+        referrals: nextStats,
+      },
+    };
+  }
+
+  await store.incrementCounterBy(creditsKey, 1, true);
   return {
-    allowed: true,
+    allowed: false,
+    usedBonusCredit: false,
     status: {
       ...status,
-      chatUsed: nextUsed,
-      chatRemaining: Math.max(0, status.chatLimit - nextUsed),
+      chatUsed: status.chatLimit,
+      chatRemaining: 0,
+      bonusCredits: 0,
+      totalRemainingMessages: 0,
     },
   };
 }
@@ -344,11 +492,19 @@ export async function checkAndConsumeCopilotQuota(
   nowMs: number = Date.now()
 ): Promise<{ allowed: boolean; status: BasenameBillingStatus }> {
   const status = await getBasenameBillingStatus(rawBasename, store, nowMs);
-  if (status.copilotUsed >= status.copilotLimit) {
-    return { allowed: false, status };
-  }
   const copilotKey = `copilot:${status.basename}:${status.monthKey}`;
   const nextUsed = await store.incrementCounter(copilotKey);
+  if (nextUsed > status.copilotLimit) {
+    await store.incrementCounterBy(copilotKey, -1);
+    return {
+      allowed: false,
+      status: {
+        ...status,
+        copilotUsed: status.copilotLimit,
+        copilotRemaining: 0,
+      },
+    };
+  }
   return {
     allowed: true,
     status: {
@@ -357,6 +513,19 @@ export async function checkAndConsumeCopilotQuota(
       copilotRemaining: Math.max(0, status.copilotLimit - nextUsed),
     },
   };
+}
+
+export async function recordBasenameInsightEvent(
+  rawBasename: string,
+  kind: "deal_desk_lead" | "x402_unlock",
+  store: BillingStore = getDefaultBillingStore(),
+  nowMs: number = Date.now()
+): Promise<number> {
+  const basename = normalizeBillingBasename(rawBasename);
+  if (!basename) return 0;
+  const monthKey = getCurrentMonthKey(nowMs);
+  const prefix = kind === "deal_desk_lead" ? "dealdesk" : "x402";
+  return store.incrementCounter(`${prefix}:${basename}:${monthKey}`);
 }
 
 export type ActivateProResult =
