@@ -19,6 +19,7 @@ import "@fontsource/pixelify-sans";
 import "@fontsource/dm-sans";
 import "@fontsource/playfair-display";
 import "@fontsource/space-mono";
+import { controlThemes } from "./Theme/Controls";
 import { buttonTheme } from "./Theme/Button";
 import { colors } from "./Theme/Colors";
 
@@ -42,6 +43,7 @@ const ThemeProvider = ({ children }: IThemeProvider) => {
   };
 
   const components = {
+    ...controlThemes,
     Button: buttonTheme,
   };
 

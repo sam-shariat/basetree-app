@@ -93,17 +93,21 @@ function safeNamehash(domainName: string): `0x${string}` | null {
  */
 export async function getBasenameResolver(
   domainName: string,
-  client: typeof mainViemClient = mainViemClient
+  client: typeof mainViemClient = mainViemClient,
+  options: { forceRefresh?: boolean; strict?: boolean } = {},
 ): Promise<`0x${string}`> {
   const fallback = main_addresses.PublicResolver as `0x${string}`;
   const key = domainName.trim().toLowerCase();
   const cached = resolverCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!options.forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.resolver;
   }
 
   const node = safeNamehash(domainName);
-  if (!node) return fallback;
+  if (!node) {
+    if (options.strict) throw new Error("Invalid Basename.");
+    return fallback;
+  }
 
   try {
     const active = await client.readContract({
@@ -122,6 +126,7 @@ export async function getBasenameResolver(
     });
     return resolved;
   } catch {
+    if (options.strict) throw new Error("Could not read this page's resolver. Check your connection and reload the page.");
     return fallback;
   }
 }

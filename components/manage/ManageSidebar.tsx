@@ -72,7 +72,7 @@ export default function ManageSidebar({ onSave }: Props) {
         my={4}
         className={desktop ? "design" : "designMob"}
         w={["100%", "md", "xs", "sm", "xs", "md"]}
-        backgroundColor={colorMode === "light" ? "white" : "blackAlpha.600"}
+        backgroundColor="var(--bt-surface)"
       >
         <Flex
           flexDir="column"

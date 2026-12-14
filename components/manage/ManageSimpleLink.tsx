@@ -119,7 +119,7 @@ export default function ManageSimpleLink({
 
       {type === "simple link" && (
         <SettingsButton
-          title="Open in Pop Up"
+          title="Open in a popup"
           value={styles?.popup ?? false}
           setValue={(e: any) =>
             setStyles({ ...styles, popup: e, type: "modal" })

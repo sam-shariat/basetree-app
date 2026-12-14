@@ -83,7 +83,7 @@ export default function ManageWallets({ json }: Props) {
         minWidth={'100%'}
         size="lg"
         className="wallets"
-        backgroundColor={colorMode === 'dark' ? 'whiteAlpha.100' : 'blackAlpha.100'}
+        backgroundColor="var(--bt-surface)"
         display={'flex'}>
         <AccordionItem border={0} borderRadius={10} width={'100%'}>
           <AccordionButton
@@ -91,14 +91,14 @@ export default function ManageWallets({ json }: Props) {
             as={Button}
             height={'68px'}
             size="lg"
-            _expanded={{ bgColor: 'blackAlpha.50' }}>
+            _expanded={{ bgColor: "var(--bt-surface-2)" }}>
             <Flex
               gap={2}
               alignItems={'center'}
               textAlign="left"
               width={notMobile ? '100%' : '100%'}>
                 <LinkIcon type='RiWalletLine'  size={22} />
-              <Text fontWeight={'bold'} display={'flex'} flex={1} fontSize={'xl'}>
+              <Text fontWeight="600" display={'flex'} flex={1} fontSize={'xl'}>
                 Wallet Addresses
               </Text>
               <AccordionIcon />

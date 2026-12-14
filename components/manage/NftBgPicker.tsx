@@ -53,7 +53,7 @@ export default function NftBgPicker() {
             borderRadius={0}
             width={'100%'}
             justifyContent="space-between">
-            <Text fontSize={'lg'}>Background Image</Text>
+            <Text fontSize="14px">Background Image</Text>
             <IconButton
               size={'sm'}
               aria-label="bg-image-picker"

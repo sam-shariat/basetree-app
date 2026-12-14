@@ -53,7 +53,7 @@ export default function BgPicker() {
             width={"100%"}
             justifyContent="space-between"
           >
-            <Text fontSize={"lg"}>Background Color</Text>
+            <Text fontSize="14px">Background Color</Text>
             <IconButton
               size={"sm"}
               aria-label="bg-color-picker"

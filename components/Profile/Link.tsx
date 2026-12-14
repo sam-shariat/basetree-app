@@ -1,3 +1,5 @@
+import { isIpfsReference } from "core/lib/blocks/records";
+import { publicAssetUrl } from "core/lib/blocks/builder";
 import {
   Button,
   useColorMode,
@@ -73,6 +75,8 @@ export default function Link({
   styles,
   color,
 }: Props) {
+  url = publicAssetUrl(url);
+  image = publicAssetUrl(image);
   const { colorMode } = useColorMode();
   const [notMobile] = useMediaQuery("(min-width: 800px)");
   const lightMode = useAtomValue(lightModeAtom);
@@ -83,7 +87,7 @@ export default function Link({
   const buttonBg = useAtomValue(buttonBgColorAtom);
   const [isLoading, setIsLoading] = useState(true);
   const [loadedContent, setLoadedContent] = useState(
-    content?.includes("ipfs://") ? undefined : content
+    isIpfsReference(content) ? undefined : content
   );
   //console.log(type, title);
 
@@ -124,7 +128,7 @@ export default function Link({
       }
     }
 
-    if (content?.includes("ipfs://")) {
+    if (isIpfsReference(content)) {
       getContent();
     }
     return () => {

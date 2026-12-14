@@ -48,11 +48,7 @@ export default function ImportModal({ type = 'full' }: { type?: 'square' | 'full
       {type === 'square' ? (
         <Button
           colorScheme={colorMode === 'light' ? "blackAlpha" : 'gray'}
-          bgGradient={
-            colorMode === 'light'
-              ? 'linear(to-r, var(--darkAlpha), var(--dark2))'
-              : 'linear(to-r, var(--whiteAlpha), var(--dark2))'
-          }
+          bg="var(--bt-surface-2)"
           gap={2}
           w={'100%'}
           borderRadius={12}
@@ -64,14 +60,14 @@ export default function ImportModal({ type = 'full' }: { type?: 'square' | 'full
           Import
         </Button>
       ) : (
-        <Button variant={"pop"} rounded={'xl'} gap={2} onClick={onOpen} className="add" w={'100%'} size={'lg'}>
+        <Button variant="outline" rounded={'xl'} gap={2} onClick={onOpen} className="add" w={'100%'} size={'lg'}>
           <LinkIcon type='RiDownloadFill' size={'28px'} />
-          Import To Profile
+          Import profile
         </Button>
       )}
       <Modal isOpen={isOpen} onClose={onClose} isCentered size={['full','full','lg','xl','2xl']}>
         <ModalOverlay bg="blackAlpha.700" backdropFilter="auto" backdropBlur={'6px'} />
-        <ModalContent bg={colorMode === 'dark' ? 'var(--dark1)' : 'var(--white)'}>
+        <ModalContent bg="var(--bt-surface)">
           <ModalHeader>Import Profile</ModalHeader>
           <ModalCloseButton />
           <ModalBody justifyContent={'center'} alignContent={'center'}>

@@ -82,6 +82,7 @@ interface Props {
   styles?: Styles;
   onChange: (id: string, patch: Partial<CustomLink>) => void;
   removeUrl?: any;
+  inspector?: boolean;
 }
 
 export default function ManageLink({
@@ -95,6 +96,7 @@ export default function ManageLink({
   onChange,
   id,
   removeUrl,
+  inspector = false,
 }: Props) {
   const { colorMode } = useColorMode();
   const [notMobile] = useMediaQuery("(min-width: 800px)");
@@ -143,66 +145,25 @@ export default function ManageLink({
 
   const toast = useToast();
 
-  return (
-    <>
-      <Accordion
-        allowToggle
-        allowMultiple={false}
-        borderRadius={10}
-        minWidth={"100%"}
-        size="lg"
-        backgroundColor={
-          colorMode === "dark" ? "whiteAlpha.100" : "blackAlpha.100"
-        }
-        display={"flex"}
-        flexGrow={1}
-      >
-        <AccordionItem border={0} borderRadius={10} width={"100%"}>
-          {({ isExpanded }) => (
-            <>
-              <AccordionButton
-                minWidth={"100%"}
-                as={Button}
-                height={"52px"}
-                _expanded={{ bgColor: "blackAlpha.50" }}
-              >
-                <Flex
-                  gap={2}
-                  alignItems={"center"}
-                  textAlign="left"
-                  width={"100%"}
-                >
-                  <DragHandle />
-                  {icon}
-                  <Stack display={"flex"} flex={1} gap={0}>
-                    <Text fontWeight={"bold"} m={0}>
-                      {_title.length > 20
-                        ? _title.slice(0, 20) + " ..."
-                        : _title}
-                    </Text>
-                    <Text fontSize="xs" mt={"0px !important"}>
-                      {capFirstLetter(type)}
-                    </Text>
-                  </Stack>
-                  <AccordionIcon />
-                </Flex>
-              </AccordionButton>
+  const form = <>
 
-              <AccordionPanel pb={4} minWidth="100%">
-                {blockValidationErrors([{ type, title: _title, url: _url, image: _image || "", content: _content || "" }]).map(error => <Text key={error} role="alert" color="red.300" fontSize="13px">{error}</Text>)}
+                {blockValidationErrors([{ type, title: _title, url: _url, image: _image || "", content: _content || "", styles: _styles }]).map(error => <Text key={error} role="alert" color="red.300" fontSize="13px">{error}</Text>)}
                 <Stack gap={4}>
+                  <Text as="label" htmlFor={`block-title-${id}`} fontSize="13px" fontWeight="600">Title</Text>
                   <Input
-                    size="lg"
+                    id={`block-title-${id}`}
+                    aria-label="Content title"
+                    size="md"
                     value={_title}
-                    variant="filled"
-                    mt={2}
+                    variant="outline"
+                    mt={0}
                     placeholder={`Enter ${capFirstLetter(type)} Title/Heading`}
-                    fontWeight="bold"
+                    fontWeight="500"
                     onChange={(e) => setTitle(e.currentTarget.value)}
                     //onChange={(e) => setUrl(title.toLowerCase(),e.currentTarget.value)}
                   />
 
-                  {isExpanded && type.indexOf("heading") >= 0 && (
+                  { type.indexOf("heading") >= 0 && (
                     <ManageHeading
                       type={type}
                       url={_url}
@@ -214,7 +175,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded &&
+                  {
                     (type.includes("simple link") ||
                       type.includes("video") ||
                       type.includes("tweet") ||
@@ -230,7 +191,7 @@ export default function ManageLink({
                       />
                     )}
 
-                  {isExpanded && type.includes("image") && (
+                  { type.includes("image") && (
                     <ManageImageLink
                       type={type}
                       url={_url}
@@ -242,7 +203,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded &&
+                  {
                     (type.includes("youtube") ||
                       type.includes("tweet") ||
                       type.includes("farcaster cast") ||
@@ -259,7 +220,7 @@ export default function ManageLink({
                       />
                     )}
 
-                  {isExpanded && type.includes("pdf") && (
+                  { type.includes("pdf") && (
                     <ManageDocument
                       type={type}
                       url={_url}
@@ -316,7 +277,7 @@ export default function ManageLink({
                     </>
                   )}
 
-                  {isExpanded &&
+                  {
                     _loadedContent &&
                     type.indexOf("nft link") >= 0 && (
                       <>
@@ -334,7 +295,7 @@ export default function ManageLink({
                       </>
                     )}
 
-                  {isExpanded && type.indexOf("text") >= 0 && (
+                  { type.indexOf("text") >= 0 && (
                     <Textarea
                       minW={0} w="100%"
                       my={4}
@@ -343,9 +304,7 @@ export default function ManageLink({
                       placeholder={"Simple Text ..."}
                       size="lg"
                       bg={
-                        colorMode === "dark"
-                          ? "whiteAlpha.100"
-                          : "blackAlpha.100"
+                        "var(--bt-surface)"
                       }
                       variant="outline"
                       border="none"
@@ -355,7 +314,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded &&
+                  {
                     (type.includes("donate") || type.includes("pay")) && (
                       <ManageDonate
                         title={_title}
@@ -367,7 +326,7 @@ export default function ManageLink({
                       />
                     )}
 
-                  {isExpanded && (!content?.startsWith("ipfs://") || _loadedContent) && type.includes("block") && (
+                  { (!content?.startsWith("ipfs://") || _loadedContent) && type.includes("block") && (
                     <ManageBlock
                       title={_title}
                       type={type}
@@ -378,7 +337,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded &&
+                  {
                     _loadedContent &&
                     type.includes("psn profile") && (
                       <ManagePSNProfile
@@ -391,7 +350,7 @@ export default function ManageLink({
                       />
                     )}
 
-                  {isExpanded && type.includes("nft gallery") && (
+                  { type.includes("nft gallery") && (
                     <ManageNftGallery
                       title={_title}
                       type={type}
@@ -402,7 +361,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded && type.includes("nft slider") && (
+                  { type.includes("nft slider") && (
                     <ManageNftSlider
                       title={_title}
                       type={type}
@@ -413,7 +372,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded && type.includes("embed") && (
+                  { type.includes("embed") && (
                     <ManageEmbedLink
                       title={title}
                       type={type}
@@ -424,7 +383,7 @@ export default function ManageLink({
                     />
                   )}
 
-                  {isExpanded &&
+                  {
                     _loadedContent &&
                     type.includes("token chart") && (
                       <ManageTokenChart
@@ -441,10 +400,60 @@ export default function ManageLink({
 
                   <Flex gap={2} width="100%" align="center" justify="space-between">
                     <Text fontSize="12px" color="var(--bt-ink-muted)">Changes update your draft</Text>
-                    <Button onClick={() => removeUrl(id)}>Remove</Button>
+                    {!inspector && <Button onClick={() => removeUrl(id)}>Remove</Button>}
                   </Flex>
                 </Stack>
-              </AccordionPanel>
+
+  </>;
+  if (inspector) return <Box minW={0} w="100%">{form}</Box>;
+
+  return (
+    <>
+      <Accordion
+        allowToggle
+        allowMultiple={false}
+        borderRadius={10}
+        minWidth={"100%"}
+        size="lg"
+        backgroundColor={
+          "var(--bt-surface)"
+        }
+        display={"flex"}
+        flexGrow={1}
+      >
+        <AccordionItem border={0} borderRadius={10} width={"100%"}>
+          {({ isExpanded }) => (
+            <>
+              <AccordionButton
+                minWidth={"100%"}
+                as={Button}
+                height={"52px"}
+                _expanded={{ bgColor: "var(--bt-surface-2)" }}
+              >
+                <Flex
+                  gap={2}
+                  alignItems={"center"}
+                  textAlign="left"
+                  width={"100%"}
+                >
+                  <DragHandle />
+                  {icon}
+                  <Stack display={"flex"} flex={1} gap={0}>
+                    <Text fontWeight="600" m={0}>
+                      {_title.length > 20
+                        ? _title.slice(0, 20) + " ..."
+                        : _title}
+                    </Text>
+                    <Text fontSize="xs" mt={"0px !important"}>
+                      {capFirstLetter(type)}
+                    </Text>
+                  </Stack>
+                  <AccordionIcon />
+                </Flex>
+              </AccordionButton>
+
+              <AccordionPanel pb={4} minWidth="100%">{form}</AccordionPanel>
+
             </>
           )}
         </AccordionItem>

@@ -218,7 +218,7 @@ export default function ImportLinktree() {
           backdropBlur={"6px"}
         />
         <ModalContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
+          bg="var(--bt-surface)"
         >
           <ModalHeader>Import from Linktree</ModalHeader>
           <ModalCloseButton />
@@ -251,7 +251,7 @@ export default function ImportLinktree() {
                     <Checkbox size="lg" defaultChecked checked={importKeys.title} onChange={(e)=> setImportKeys({ ...importKeys, title: e.currentTarget.checked })} >
                       <Text>Title</Text>
                     </Checkbox>
-                    <Text fontWeight={"bold"}>{`${title} -> ${data.title}`}</Text>
+                    <Text fontWeight="600">{`${title} -> ${data.title}`}</Text>
                   </Flex>
                 )}
 
@@ -272,7 +272,7 @@ export default function ImportLinktree() {
                     <Checkbox size="lg" defaultChecked checked={importKeys.bio} onChange={(e)=> {setImportKeys({ ...importKeys, bio: e.currentTarget.checked })}} >
                       <Text>Bio</Text>
                     </Checkbox>
-                    <Text fontWeight={"bold"}>{`${bio} -> ${data.bio}`}</Text>
+                    <Text fontWeight="600">{`${bio} -> ${data.bio}`}</Text>
                   </Flex>
                 )}
 

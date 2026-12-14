@@ -1,4 +1,5 @@
 import {
+  Box,
   Modal,
   ModalOverlay,
   ModalContent,
@@ -6,6 +7,7 @@ import {
   ModalFooter,
   ModalBody,
   ModalCloseButton,
+  Text,
   useDisclosure,
 } from "@chakra-ui/react";
 import React, { useEffect } from "react";
@@ -88,7 +90,22 @@ export default function Donate({ title, content, style, icon, type }: Props) {
                 successMessage={content}
                 style={style}
               />
-            ) : null}
+            ) : (
+              <Box
+                p={4}
+                rounded="12px"
+                bg="var(--bt-bg)"
+                border="1px solid var(--bt-border)"
+                textAlign="center"
+              >
+                <Text fontSize="14px" fontWeight="600" color="var(--bt-ink)">
+                  No receiving wallet configured
+                </Text>
+                <Text fontSize="13px" color="var(--bt-ink-muted)" mt={1}>
+                  This payment block doesn&apos;t have a destination address yet. Ask the Basename agent or owner to set a receiving wallet.
+                </Text>
+              </Box>
+            )}
           </ModalBody>
           <ModalFooter pt={0} />
         </ModalContent>

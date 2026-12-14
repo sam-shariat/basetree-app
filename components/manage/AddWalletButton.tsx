@@ -143,7 +143,7 @@ export default function AddWalletButton() {
           backdropBlur={"6px"}
         />
         <ModalContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
+          bg="var(--bt-surface)"
         >
           <ModalHeader display="flex" gap={2} flexDir={"column"}>
             <Flex align={"center"} gap={2}>
@@ -238,7 +238,7 @@ export default function AddWalletButton() {
                 ).map((item) => (
                   <Button
                     gap={4}
-                    fontWeight={"bold"}
+                    fontWeight="600"
                     size={"lg"}
                     justifyContent={"left"}
                     fontSize={"xl"}
@@ -262,7 +262,7 @@ export default function AddWalletButton() {
             <ModalFooter gap={2} justifyContent={"left"}>
               <Button
                 color="white"
-                bgColor="var(--base1)"
+                bgColor="var(--bt-accent)"
                 isDisabled={selectedWalletUrl === ""}
                 onClick={addWallet}
               >

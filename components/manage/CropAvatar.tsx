@@ -168,7 +168,7 @@ export default function CropAvatar() {
     <>
       <Modal isOpen={isOpen} onClose={onClose} isCentered size={'lg'}>
         <ModalOverlay bg="blackAlpha.700" backdropFilter="auto" backdropBlur={'6px'} />
-        <ModalContent bg={colorMode === 'dark' ? 'var(--dark1)' : 'var(--white)'}>
+        <ModalContent bg="var(--bt-surface)">
           <ModalHeader>Edit Avatar</ModalHeader>
           <ModalCloseButton />
           <ModalBody>
@@ -222,7 +222,7 @@ export default function CropAvatar() {
                   !editingAvatarFile.type.includes('gif') && (
                     <Button
                       color="white"
-                      bgColor="var(--base1)"
+                      bgColor="var(--bt-accent)"
                       isDisabled={isLoading}
                       isLoading={isLoading}
                       loadingText={'Uploading...'}
@@ -232,7 +232,7 @@ export default function CropAvatar() {
                   )}
                 <Button
                   color="white"
-                  bgColor="var(--base1)"
+                  bgColor="var(--bt-accent)"
                   isDisabled={isLoading}
                   isLoading={isLoading}
                   loadingText={isLoading ? 'Loading...' : 'Uploading...'}
@@ -257,7 +257,7 @@ export default function CropAvatar() {
                   width={'100%'}
                   value={progress.progress}
                   isAnimated/>
-                  <Text fontSize={'lg'} fontWeight={'bold'} position={'absolute'} py={1.5} width={['xs','sm']} textAlign={'center'}>{progress.total !== 0 ? `${Math.round((progress.progress / progress.total) * 100)}%` : `Preparing ...`}</Text>
+                  <Text fontSize="14px" fontWeight="600" position={'absolute'} py={1.5} width={['xs','sm']} textAlign={'center'}>{progress.total !== 0 ? `${Math.round((progress.progress / progress.total) * 100)}%` : `Preparing ...`}</Text>
               </Flex>
             )}
             <Button onClick={onClose}>Close</Button>

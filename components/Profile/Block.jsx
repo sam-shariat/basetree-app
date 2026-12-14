@@ -9,13 +9,14 @@ import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/mantine/style.css";
 import { Box, Flex } from "@chakra-ui/react";
 import { useAtomValue } from "jotai";
-import { roundAtom } from "@/core/atoms";
+import { roundAtom, lightModeAtom } from "@/core/atoms";
 
 
 function BlockDocument({ title, content, style }) {
   const editor = useCreateBlockNote({ initialContent: parseRichText(content).document, defaultStyles: {borderRadius : '16px'}});
   const bg = style?.bg ? style?.bg : 'transparent';
   const defaultRound = useAtomValue(roundAtom);
+  const lightMode = useAtomValue(lightModeAtom);
   const round = style?.round || defaultRound;
   useEffect(() => {
     const parsed = parseRichText(content);
@@ -30,7 +31,7 @@ function BlockDocument({ title, content, style }) {
           editor={editor}
           key={`block-box-${bg}-${content ? content.length : 'empty'}`}
           editable={false}
-          theme={'dark'}
+          theme={lightMode ? "light" : "dark"}
         />
       </Box>
     </>

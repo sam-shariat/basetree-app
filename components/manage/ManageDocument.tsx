@@ -53,7 +53,7 @@ export default function ManageDocument({
       />
 
       <SettingsButton
-        title="Open in Pop Up"
+        title="Open in a popup"
         value={styles?.popup ?? false}
         setValue={(e: any) => setStyles({ ...styles, popup: e, type: 'modal' })}
         top

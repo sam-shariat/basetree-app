@@ -615,7 +615,7 @@ export default function AddLinkButton() {
             <ModalFooter gap={2} justifyContent={"left"}>
               <Button
                 color="white"
-                bgColor="var(--base1)"
+                bgColor="var(--bt-accent)"
                 isDisabled={type === undefined || title === ""}
                 isLoading={isLoading}
                 onClick={() => {

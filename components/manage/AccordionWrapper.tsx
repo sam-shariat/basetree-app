@@ -100,7 +100,7 @@ export default function AccordionWrapper({
                         color={lightMode ? '#232323' : '#ffffff'}
                         trackColor={lightMode ? '#23232333' : '#ffffff33'}
                       >
-                        <CircularProgressLabel fontWeight={"bold"} fontSize={'sm'}>
+                        <CircularProgressLabel fontWeight="600" fontSize={'sm'}>
                           {icon.slice(0, icon.indexOf("%"))}
                         </CircularProgressLabel>
                       </CircularProgress>
@@ -113,7 +113,7 @@ export default function AccordionWrapper({
                   </>
                 )}
                 <Flex
-                  fontWeight={"bold"}
+                  fontWeight="600"
                   w={"100%"}
                   fontSize={styles?.size ? styles.size : "xl"}
                   textAlign={"center"}

@@ -159,7 +159,7 @@ export default function ProfileCompletion() {
               zIndex={0}
               size={'68px'}
               trackColor={colorMode === 'light' ? 'gray' : 'white'}
-              color={colorMode === 'light' ? 'var(--base3)' : 'var(--base1)'}>
+              color="var(--bt-accent)">
               <CircularProgressLabel fontSize={'sm'}>{` ${
                 progress * 10
               } % `}</CircularProgressLabel>
@@ -170,7 +170,7 @@ export default function ProfileCompletion() {
           {progress !== 10 ? (
             <Flex
               flexDir={'column'}
-              backgroundColor={colorMode === 'light' ? 'white' : 'blackAlpha.900'}
+              backgroundColor="var(--bt-surface)"
               borderRadius={8}
               width={'100%'}
               border="1px dashed">
@@ -184,7 +184,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(0)}>
                 <Text>{t(`guideStep${0}`)}</Text>
                 {title.length > 0 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -199,7 +199,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(1)}>
                 <Text>{t(`guideStep${1}`)}</Text>
                 {subtitle.length > 0 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -215,7 +215,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(2)}>
                 <Text>{t(`guideStep${2}`)}</Text>
                 {avatar.length > 0 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -230,7 +230,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(3)}>
                 <Text>{t(`guideStep${3}`)}</Text>
                 {bio && bio.length > 0 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -245,7 +245,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(4)}>
                 <Text>{t(`guideStep${4}`)}</Text>
                 {wallets.length > 1 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -260,7 +260,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(5)}>
                 <Text>{t(`guideStep${5}`)}</Text>
                 {links.length > 0 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -275,7 +275,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(6)}>
                 <Text>{t(`guideStep${6}`)}</Text>
                 {socials.length > 0 ? (
-                  <RiCheckboxCircleFill color={'var(--base2)'} size={26} />
+                  <RiCheckboxCircleFill color={'var(--bt-accent)'} size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -290,7 +290,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(8)}>
                 <Text>{t(`guideStep${8}`)}</Text>
                 {isStyled ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -305,7 +305,7 @@ export default function ProfileCompletion() {
                 onClick={() => gotoTour(9)}>
                 <Text>{t(`guideStep${9}`)}</Text>
                 {jsonHash.length > 20 ? (
-                  <RiCheckboxCircleFill color="var(--base2)" size={26} />
+                  <RiCheckboxCircleFill color="var(--bt-accent)" size={26} />
                 ) : (
                   <RiQuestionFill size={26} />
                 )}
@@ -314,7 +314,7 @@ export default function ProfileCompletion() {
           ) : (
             <Flex
               flexDir={'column'}
-              backgroundColor={colorMode === 'light' ? 'white' : 'blackAlpha.900'}
+              backgroundColor="var(--bt-surface)"
               borderRadius={8}
               width={'100%'}
               p={4}
@@ -327,7 +327,7 @@ export default function ProfileCompletion() {
                 gap={4}
                 fontSize="lg">
                 <Text fontSize={'4xl'}>🎉</Text>
-                <Text fontWeight={'bold'}>
+                <Text fontWeight="600">
                   Congrats for completing your BaseTree profile. Keep adding your links!
                 </Text>
               </Flex>
@@ -343,7 +343,7 @@ export default function ProfileCompletion() {
                     w={'100%'}
                     isDisabled={true}
                     rounded={'full'}
-                    bgGradient={colorMode === 'light' ? 'linear(to-r, var(--base1), var(--base2))' : 'linear(to-r, var(--base2), var(--blue2))'}>
+                    bg="var(--bt-accent)">
                     Mint Soon
                   </Button>
                 </Flex>

@@ -59,10 +59,10 @@ export default function ManageStylesBox() {
       <Stack spacing={2.5}>
         <Flex align="center" justify="space-between">
           <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
-            Quick Theme Presets
+            Theme presets
           </Text>
           <Text fontSize="12px" color="var(--bt-ink-muted)">
-            1-click styling
+            Apply a starting style
           </Text>
         </Flex>
         <SimpleGrid columns={[2, 3]} gap={2}>
@@ -109,7 +109,7 @@ export default function ManageStylesBox() {
 
       <Box pt={2} borderTop="1px solid var(--bt-border)">
         <SelectColor
-          title="Background Color"
+          title="Background color"
           withTitle
           top
           value={bgColor}
@@ -117,13 +117,13 @@ export default function ManageStylesBox() {
           setValue={setBg}
         />
         <SelectColor
-          title="Header Color"
+          title="Header color"
           withTitle
           value={headerColor}
           setValue={setHeaderColor}
         />
         <SettingsButton
-          title="Light Mode Text"
+          title="Dark text for light backgrounds"
           value={lightMode}
           setValue={setLightMode}
         />

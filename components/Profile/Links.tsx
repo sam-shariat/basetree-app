@@ -1,3 +1,4 @@
+import { visibleBlocks } from "core/lib/blocks/knowledge";
 import Link from "./Link";
 import { Box, Stack } from "@chakra-ui/react";
 import { LinkIcon } from "components/logos";
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export default function Links({ json, color, title }: Props) {
-  const links = setOrderInCustomLinks(Array.isArray(json?.links) ? [...json.links] : []);
+  const links = setOrderInCustomLinks(visibleBlocks(Array.isArray(json?.links) ? [...json.links] : []));
 
   return (
     <>
@@ -21,6 +22,7 @@ export default function Links({ json, color, title }: Props) {
           {/* @ts-ignore */}
           {links.map((item, ind) => (
             <Box
+              id={`block-${item.id}`}
               overflow="visible" width="100%"
               key={item.id || `item-${ind}`}
             >

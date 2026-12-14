@@ -1,9 +1,34 @@
-import { assertPublishedTextBaseline } from "core/lib/studio/publication";
+import { decodePublishedRecord } from "core/lib/blocks/records";
+import { trackStudioEvent } from "core/lib/studio/metrics";
+import { createPublicationGate } from "core/lib/studio/publishGate";
+import AssistantSetup from "components/studio/AssistantSetup";
+import StarterContent from "components/studio/StarterContent";
+import OnboardingWizard from "components/studio/OnboardingWizard";
+import {
+  shouldOpenFirstTimeWizard,
+  wizardDismissedKey,
+  WIZARD_FORCE_OPEN_FOR_TESTING,
+} from "core/lib/studio/wizard";
+import { decodeDraft, draftStorageKey } from "core/lib/studio/draft";
+import ManageProBanner from "components/manage/ManageProBanner";
+import { openProfileDetailsAtom } from "core/atoms";
+import { pendingUploadsAtom } from "core/atoms";
+import { readResolverText } from "core/lib/resolverText";
+import { assertPublicationResolver, loadPublishedTextSnapshot, assertPublishedTextBaseline } from "core/lib/studio/publication";
 import StudioDraftControls from "components/studio/StudioDraftControls";
 import { blockContentKey, importBlocks, importLegacyBlocks, serializeBlocks, encodedJsonBytes, blockValidationErrors } from "core/lib/blocks/model";
 import type { NextPage } from "next";
 import Head from "next/head";
 import React, { useEffect, useState, useRef } from "react";
+import { RiInboxArchiveLine } from "react-icons/ri";
+import {
+  computeInboxNotificationDelta,
+  getBrowserNotificationPermission,
+  getInboxAlertsEnabled,
+  getLastSeenInboxCount,
+  setLastSeenInboxCount,
+  showInboxBrowserNotification,
+} from "core/lib/ai/inboxNotifications";
 import { useRouter } from "next/router";
 import {
   useMediaQuery,
@@ -31,6 +56,7 @@ import {
   Tab,
   TabPanel,
   DarkMode,
+  Drawer, DrawerOverlay, DrawerContent, DrawerHeader, DrawerCloseButton, DrawerBody,
 } from "@chakra-ui/react";
 import { useTranslate } from "core/lib/hooks/use-translate";
 import {
@@ -102,6 +128,8 @@ import {
   onchainScoreTypeAtom,
   showSocialProfilesAtom,
   scoreTypeAtom,
+  inboxCountAtom,
+  studioTabAtom,
 } from "core/atoms";
 import {
   SITE_DESCRIPTION,
@@ -122,6 +150,7 @@ import {
   MAIN_TLD,
   DEFAULT_RECORDS,
   DEFAULT_SOCIAL_RECORDS,
+  SOCIALS,
   DEFAULT_BASETREE_RECORDS,
   TALENT_PASSPORTS_API,
   PASSPORT_CREDENTIALS_API,
@@ -169,10 +198,14 @@ import {
 import { createPublicClient } from "viem";
 import useUploadJsonFile from "@/core/lib/hooks/use-upload";
 import ManageSkills from "@/components/manage/ManageSkills";
-import ManageAiAgent from "@/components/manage/ManageAiAgent";
 import ManageReceivingWallets from "@/components/manage/ManageReceivingWallets";
 import StudioAiCopilot from "@/components/manage/StudioAiCopilot";
-import { normalizeAiConfig } from "@/core/lib/ai/config";
+import AgentInsightsCard from "@/components/studio/AgentInsightsCard";
+import { normalizeAiConfig, type BasenameAiConfig } from "@/core/lib/ai/config";
+import {
+  clearStoredReferrer,
+  getStoredReferrer,
+} from "@/core/lib/billing/referralClient";
 import {
   parseReceivingWalletsRecord,
   serializeReceivingWallets,
@@ -232,6 +265,14 @@ const ManagePage: NextPage = () => {
   const [json, setJson] = useAtom(jsonAtom);
   const [_nftJson, setNftJson] = useAtom(nftJsonAtom);
   const [error, setError] = useState("");
+  const pendingUploads = useAtomValue(pendingUploadsAtom);
+  const [profileDetailsOpen, setProfileDetailsOpen] = useAtom(openProfileDetailsAtom);
+  const [studioTab, setStudioTab] = useAtom(studioTabAtom);
+  const [dealDeskInboxCount, setDealDeskInboxCount] = useAtom(inboxCountAtom);
+  const [inboxOpenKey, setInboxOpenKey] = useState(0);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const wizardAutoCheckedScope = useRef<string>("");
+  const tabPanelsRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoaded, setIsLoaded] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -248,10 +289,66 @@ const ManagePage: NextPage = () => {
 
   const isMainnet = domainName.includes(MAIN_TLD);
   const addresses = isMainnet ? main_addresses : test_addresses;
+  const toast = useToast();
+
+  useEffect(() => {
+    if (!domainName) return;
+    let cancelled = false;
+    const pollInbox = async () => {
+      try {
+        const res = await fetch(
+          `/api/ai/deal-desk/destination?name=${encodeURIComponent(domainName)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled || !data) return;
+        const nextCount = Number(data.inboxCount || 0);
+        setDealDeskInboxCount(nextCount);
+
+        const lastSeen = getLastSeenInboxCount(domainName);
+        const decision = computeInboxNotificationDelta({
+          currentCount: nextCount,
+          lastSeenCount: lastSeen,
+          alertsEnabled: getInboxAlertsEnabled(domainName),
+          permission: getBrowserNotificationPermission(),
+        });
+        setLastSeenInboxCount(domainName, decision.nextSeenCount);
+        if (decision.shouldNotify) {
+          showInboxBrowserNotification({
+            domainName,
+            title: `New request for ${domainName}`,
+            body: `You have ${decision.delta} new ${
+              decision.delta === 1 ? "request" : "requests"
+            } (${nextCount} total) in your Requests Inbox.`,
+            onClick: () => {
+              setStudioTab(2);
+              setInboxOpenKey((k) => k + 1);
+            },
+          });
+          toast({
+            status: "info",
+            title: `${decision.delta} new ${
+              decision.delta === 1 ? "request" : "requests"
+            } in Requests Inbox`,
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+      } catch {
+        // non-fatal background poll
+      }
+    };
+
+    pollInbox();
+    const timer = setInterval(pollInbox, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [domainName, toast]);
   const [nftContract, setNftContract] = useAtom(nftContractAtom);
   const { colorMode } = useColorMode();
   const [mobileView, setMobileView] = useAtom(mobileViewAtom);
-  const toast = useToast();
   const {
     address: accountAddress,
     chainId: activeChainId,
@@ -265,6 +362,9 @@ const ManagePage: NextPage = () => {
   }, []);
   const effectiveAccount = accountAddress || connectedAccount;
   const currentScope = `${domainName}:${effectiveAccount.toLowerCase()}`;
+  const publicationGate = useRef(createPublicationGate());
+  const publishedResolver = useRef<string | null>(null);
+  const publishedLegacyTexts = useRef(new Map<string, string>());
   const publishedTexts = useRef(new Map<string, string>());
   const activeScope = useRef(currentScope);
   activeScope.current = currentScope;
@@ -454,6 +554,17 @@ const ManagePage: NextPage = () => {
   };
 
   async function saveProfile() {
+    const requestScope = currentScope;
+    let acquired = false;
+    try { await publicationGate.current.run(() => { acquired = true; return publishProfile(); }); }
+    catch (error) {
+      if (activeScope.current === requestScope) toast({ status: "warning", title: "Publication needs attention", description: error instanceof Error ? error.message : "Please try publishing again.", duration: 6000 });
+    } finally {
+      if (acquired && activeScope.current === requestScope) { setIsSaving(false); setIsConfirming(false); }
+    }
+  }
+
+  async function publishProfile() {
     if (!accountAddress) {
       toast({
         status: "warning",
@@ -465,6 +576,7 @@ const ManagePage: NextPage = () => {
       return;
     }
 
+    if (pendingUploads > 0) { toast({ title: "Wait for your uploads to finish", status: "info" }); return; }
     const blockErrors = blockValidationErrors(links);
     if (blockErrors.length) {
       toast({ status: "warning", title: "Check your content before publishing", description: blockErrors[0], duration: 6000 });
@@ -481,6 +593,8 @@ const ManagePage: NextPage = () => {
 
     const publishingScope = currentScope;
     const expectedTextBaseline = new Map(publishedTexts.current);
+    const expectedResolver = publishedResolver.current;
+    const expectedLegacyBaseline = new Map(publishedLegacyTexts.current);
     const newProfileData = getJson();
     const currentProfileData = json;
 
@@ -654,6 +768,8 @@ const ManagePage: NextPage = () => {
 
     const targetChain = isMainnet ? base : baseSepolia;
 
+    const publishStartedAt = Date.now();
+    trackStudioEvent("publish_started", { count: _texts.length + _coins.length });
     try {
       // Ensure connected wallet is on the right network (Base Mainnet 8453 or Base Sepolia 84532)
       if (activeChainId !== targetChain.id) {
@@ -670,10 +786,13 @@ const ManagePage: NextPage = () => {
       });
 
       const targetResolver = isMainnet
-        ? await getBasenameResolver(domainName)
+        ? await getBasenameResolver(domainName, mainViemClient, { forceRefresh: true, strict: true })
         : (addresses.PublicResolver as `0x${string}`);
 
-      await assertPublishedTextBaseline(_texts, expectedTextBaseline, key => getBasenameText(domainName, key, targetResolver));
+      assertPublicationResolver(expectedResolver, targetResolver);
+      const publicationClient = isMainnet ? mainViemClient : sepoliaViemClient;
+      await assertPublishedTextBaseline(_texts, expectedTextBaseline, key => readResolverText(publicationClient, domainName, key, targetResolver));
+      await assertPublishedTextBaseline(_texts.filter(record => expectedLegacyBaseline.has(record.key)), expectedLegacyBaseline, key => readResolverText(publicationClient, domainName, key, addresses.PublicResolver as `0x${string}`));
       if (activeScope.current !== publishingScope) throw new Error("The connected wallet or page changed. Review the current draft before publishing.");
       const transactionHash = await writeContractAsync({
         address: targetResolver,
@@ -711,13 +830,14 @@ const ManagePage: NextPage = () => {
 
       if (activeScope.current !== publishingScope) return;
       if (receipt.status === "success") {
-        const confirmedTexts = await Promise.all(_texts.map(async record => ({ key: record.key, value: await getBasenameText(domainName, record.key, targetResolver) })));
+        const confirmedTexts = await Promise.all(_texts.map(async record => ({ key: record.key, value: await readResolverText(publicationClient, domainName, record.key, targetResolver) })));
         if (confirmedTexts.some((record, index) => (record.value || "") !== _texts[index].value)) {
           throw new Error("Transaction confirmed, but updated records are not visible yet. Keep your draft and reload before trying another publication.");
         }
         if (activeScope.current !== publishingScope) return;
-        for (const record of _texts) publishedTexts.current.set(record.key, record.value);
+        for (const record of _texts) { publishedTexts.current.set(record.key, record.value); if (record.value) publishedLegacyTexts.current.delete(record.key); }
         setJson(newProfileData);
+        trackStudioEvent("publish_completed", { durationMs: Date.now() - publishStartedAt });
         setSocialRecords(_socials.join(","));
         toast.closeAll();
         toast({
@@ -727,7 +847,40 @@ const ManagePage: NextPage = () => {
           duration: 6000,
           isClosable: true,
         });
+
+        const referrer = getStoredReferrer();
+        if (
+          isMainnet &&
+          referrer &&
+          effectiveAccount &&
+          referrer !== domainName.toLowerCase()
+        ) {
+          fetch("/api/referrals/claim", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              referrerBasename: referrer,
+              referredBasename: domainName,
+              referredWallet: effectiveAccount,
+              txHash: transactionHash,
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              if (data?.ok) {
+                clearStoredReferrer();
+                toast({
+                  status: "success",
+                  title: `+${data.referredCreditsAwarded} bonus AI messages unlocked!`,
+                  description: `Referral credited with ${referrer}.`,
+                  duration: 5000,
+                });
+              }
+            })
+            .catch(() => {});
+        }
       } else {
+        trackStudioEvent("publish_failed", { durationMs: Date.now() - publishStartedAt });
         toast.closeAll();
         toast({
           status: "error",
@@ -740,6 +893,7 @@ const ManagePage: NextPage = () => {
       }
     } catch (e: any) {
       if (activeScope.current !== publishingScope) return;
+      trackStudioEvent("publish_failed", { durationMs: Date.now() - publishStartedAt });
       console.error("saveProfile error:", e);
       const reason =
         e?.shortMessage ||
@@ -769,6 +923,7 @@ const ManagePage: NextPage = () => {
 
   useEffect(() => {
     setJson(undefined);
+    setProfileDetailsOpen(false);
     setIsSaving(false);
     setIsConfirming(false);
     setLinksState([]);
@@ -789,60 +944,41 @@ const ManagePage: NextPage = () => {
           let subgraphRecords: any;
           let textRecords: any = [];
           let coinRecords: any = [];
+          let loadedTextBaseline: Map<string, string>;
+          let loadedLegacyBaseline: Map<string, string>;
+          let loadedResolver: `0x${string}`;
           // console.log('getting nft0');
           if (isMainnet) {
-            const _subgraphRecords = await getBasenameText(
-              domainName,
-              "xyz.basetree.socials",
-              addresses.PublicResolver as `0x${string}`
+            loadedResolver = await getBasenameResolver(domainName, mainViemClient, { forceRefresh: true, strict: true });
+            const legacyResolver = addresses.PublicResolver as `0x${string}`;
+            const snapshot = await loadPublishedTextSnapshot(
+              [...DEFAULT_RECORDS, ...DEFAULT_BASETREE_RECORDS],
+              key => readResolverText(mainViemClient, domainName, key, loadedResolver),
+              loadedResolver.toLowerCase() !== legacyResolver.toLowerCase()
+                ? key => readResolverText(mainViemClient, domainName, key, legacyResolver) : undefined,
+              { defaultSocialKeys: DEFAULT_SOCIAL_RECORDS, baselineKeys: SOCIALS.map(social => social.value) },
             );
-
             if (cancelled || activeScope.current !== loadingScope) return;
-            if (_subgraphRecords) {
-              subgraphRecords = {
-                texts: [
-                  ...DEFAULT_RECORDS,
-                  ...DEFAULT_BASETREE_RECORDS,
-                  ..._subgraphRecords.split(","),
-                ],
-                coins: [],
-              };
-              setSocialRecords(_subgraphRecords.toString());
-            } else {
-              subgraphRecords = {
-                coins: [],
-                texts: [
-                  ...DEFAULT_RECORDS,
-                  ...DEFAULT_BASETREE_RECORDS,
-                  ...DEFAULT_SOCIAL_RECORDS,
-                ],
-              };
-            }
-
-            textRecords = await Promise.all(
-              subgraphRecords.texts.map(async (textKey: string) => {
-                const textValue = await getBasenameText(
-                  domainName,
-                  textKey,
-                  addresses.PublicResolver as `0x${string}`
-                );
-                return { key: textKey, value: textValue };
-              })
-            );
+            textRecords = snapshot.records;
+            loadedTextBaseline = snapshot.baseline;
+            loadedLegacyBaseline = snapshot.legacyBaseline;
+            subgraphRecords = { texts: snapshot.records.map(record => record.key), coins: [] };
+            setSocialRecords(snapshot.socialIndex);
           } else {
             subgraphRecords = await viemClient.getSubgraphRecords({
               name: domainName,
             });
 
-            textRecords = await Promise.all(
-              subgraphRecords.texts.map(async (textKey: string) => {
-                const textValue = await viemClient.getTextRecord({
-                  name: domainName,
-                  key: textKey,
-                });
-                return { key: textKey, value: textValue };
-              })
+            loadedResolver = addresses.PublicResolver as `0x${string}`;
+            const snapshot = await loadPublishedTextSnapshot(
+              [...subgraphRecords.texts, ...DEFAULT_RECORDS, ...DEFAULT_BASETREE_RECORDS],
+              key => readResolverText(sepoliaViemClient, domainName, key, loadedResolver),
+              undefined, { defaultSocialKeys: DEFAULT_SOCIAL_RECORDS, baselineKeys: SOCIALS.map(social => social.value) },
             );
+            textRecords = snapshot.records;
+            loadedTextBaseline = snapshot.baseline;
+            loadedLegacyBaseline = snapshot.legacyBaseline;
+            setSocialRecords(snapshot.socialIndex);
 
             coinRecords = await Promise.all(
               subgraphRecords.coins.map(async (coinKey: string) => {
@@ -904,8 +1040,9 @@ const ManagePage: NextPage = () => {
               }
 
               if (text.key === "xyz.basetree.links") {
-                if (text.value.includes("ipfs://")) {
-                  const cidPath = text.value.slice(7);
+                const publishedRecord = decodePublishedRecord(text.value);
+                if (publishedRecord.kind === "ipfs") {
+                  const cidPath = publishedRecord.uri.slice(7);
                   for (const gateway of IPFS_URLS) {
                     try {
                       const links_result = await axios.get(gateway + cidPath);
@@ -921,7 +1058,7 @@ const ManagePage: NextPage = () => {
                   }
                 } else {
                   try {
-                    const __links: CustomLink[] = JSON.parse(text.value);
+                    const __links = publishedRecord.kind === "inline" ? publishedRecord.value : null;
                     if (Array.isArray(__links)) {
                       __links.forEach((lnk) => {
                         _links.push(lnk);
@@ -987,8 +1124,9 @@ const ManagePage: NextPage = () => {
               }
 
               if (text.key === "xyz.basetree.ai") {
-                if (text.value.includes("ipfs://")) {
-                  const cidPath = text.value.slice(7);
+                const publishedRecord = decodePublishedRecord(text.value);
+                if (publishedRecord.kind === "ipfs") {
+                  const cidPath = publishedRecord.uri.slice(7);
                   for (const gateway of IPFS_URLS) {
                     try {
                       const aiRes = await axios.get(gateway + cidPath);
@@ -1002,7 +1140,7 @@ const ManagePage: NextPage = () => {
                   }
                 } else {
                   try {
-                    _aiConfig = normalizeAiConfig(JSON.parse(text.value));
+                    _aiConfig = normalizeAiConfig(publishedRecord.kind === "inline" ? publishedRecord.value as Partial<BasenameAiConfig> : null);
                   } catch {
                     // fallback to default
                   }
@@ -1083,7 +1221,9 @@ const ManagePage: NextPage = () => {
           setNftJson(nftJson);
           //console.log(nftJson);
 
-          publishedTexts.current = new Map(textRecords.map((record: any) => [record.key, String(record.value || "")]));
+          publishedTexts.current = loadedTextBaseline;
+          publishedLegacyTexts.current = loadedLegacyBaseline;
+          publishedResolver.current = loadedResolver;
           const loadedBlocks = importLegacyBlocks(_links);
           setLinksState(loadedBlocks);
           setJson({
@@ -1141,6 +1281,11 @@ const ManagePage: NextPage = () => {
           setAiConfig(_aiConfig);
           setWalletsArray(
             Object.entries(_wallets)
+              .filter(([, v]) => Boolean(v))
+              .map(([key, value]) => ({ key, value: String(value) }))
+          );
+          setSocialsArray(
+            Object.entries(_socials)
               .filter(([, v]) => Boolean(v))
               .map(([key, value]) => ({ key, value: String(value) }))
           );
@@ -1208,6 +1353,50 @@ const ManagePage: NextPage = () => {
     return () => { cancelled = true; };
   }, [effectiveAccount, effectiveConnected, network, nftContract, domainName]);
 
+  const showPreviewPane = Boolean(isLoaded && desktop && studioTab !== 0);
+
+  const wizardScope = `${isMainnet ? 8453 : 84532}:${domainName}:${effectiveAccount.toLowerCase()}`;
+
+  useEffect(() => {
+    if (isLoading || !isLoaded || !json || !domainName || !effectiveAccount) return;
+    if (wizardAutoCheckedScope.current === wizardScope) return;
+    wizardAutoCheckedScope.current = wizardScope;
+    let dismissed = false;
+    let hasPendingRecovery = false;
+    try {
+      dismissed = localStorage.getItem(wizardDismissedKey(wizardScope)) === "1";
+      const stored = decodeDraft(
+        localStorage.getItem(draftStorageKey(wizardScope)),
+        wizardScope,
+        domainName
+      );
+      hasPendingRecovery = Boolean(stored);
+    } catch {
+      dismissed = false;
+      hasPendingRecovery = false;
+    }
+    if (
+      shouldOpenFirstTimeWizard({
+        title: json.title,
+        bio: json.bio,
+        linksCount: Array.isArray(json.links) ? json.links.length : 0,
+        socialsCount: json.socials ? Object.keys(json.socials).length : 0,
+        dismissed,
+        hasPendingRecovery,
+        forceOpenForAll: WIZARD_FORCE_OPEN_FOR_TESTING,
+      })
+    ) {
+      setWizardOpen(true);
+    }
+  }, [isLoading, isLoaded, json, domainName, effectiveAccount, wizardScope]);
+
+  const handleCloseWizard = () => {
+    setWizardOpen(false);
+    try {
+      localStorage.setItem(wizardDismissedKey(wizardScope), "1");
+    } catch {}
+  };
+
   return (
     <>
       <Head>
@@ -1249,7 +1438,9 @@ const ManagePage: NextPage = () => {
           {/* Top Studio Workspace Bar */}
           <Flex
             as="header"
-            h="64px"
+            minH="64px"
+            py={3}
+            flexWrap="wrap"
             px={[4, 6]}
             align="center"
             justify="space-between"
@@ -1263,7 +1454,7 @@ const ManagePage: NextPage = () => {
                 as={NextLink}
                 href="/names"
                 size="sm"
-                h="36px"
+                h="44px"
                 px={3}
                 rounded="9px"
                 bg="var(--bt-bg)"
@@ -1324,12 +1515,50 @@ const ManagePage: NextPage = () => {
               )}
             </HStack>
 
-            <HStack spacing={2}>
+            <HStack spacing={2} flexWrap="wrap" justify="flex-end" w={["100%", "auto"]}>
               {!isLoading && json && (
                 <>
+                  <Button
+                    size="sm"
+                    h="44px"
+                    px={3.5}
+                    rounded="9px"
+                    bg={dealDeskInboxCount > 0 ? "rgba(0, 82, 255, 0.16)" : "var(--bt-bg)"}
+                    color={dealDeskInboxCount > 0 ? "#93B8FF" : "var(--bt-ink)"}
+                    border="1px solid"
+                    borderColor={
+                      dealDeskInboxCount > 0 ? "rgba(0, 82, 255, 0.45)" : "var(--bt-border)"
+                    }
+                    fontSize="13px"
+                    fontWeight="600"
+                    leftIcon={<RiInboxArchiveLine size={15} />}
+                    _hover={{ bg: "var(--bt-surface-2)" }}
+                    onClick={() => {
+                      setStudioTab(2);
+                      setInboxOpenKey((k) => k + 1);
+                      setTimeout(() => {
+                        const container = tabPanelsRef.current;
+                        const el = document.getElementById("deal-desk-inbox");
+                        if (container && el) {
+                          const top =
+                            el.getBoundingClientRect().top -
+                            container.getBoundingClientRect().top +
+                            container.scrollTop;
+                          container.scrollTo({
+                            top: Math.max(0, top - 12),
+                            behavior: "smooth",
+                          });
+                        }
+                      }, 120);
+                    }}
+                  >
+                    Inbox{dealDeskInboxCount > 0 ? ` (${dealDeskInboxCount})` : ""}
+                  </Button>
+
                   <StudioAiCopilot
                     domainName={name || domainName}
                     draftProfile={getJson()}
+                    onApplyDraft={restoreDraftProfile}
                   />
 
                   <Tooltip
@@ -1339,8 +1568,8 @@ const ManagePage: NextPage = () => {
                     <IconButton
                       onClick={onCopy}
                       size="sm"
-                      h="36px"
-                      w="36px"
+                      h="44px"
+                      w="44px"
                       rounded="9px"
                       bg="var(--bt-bg)"
                       border="1px solid var(--bt-border)"
@@ -1362,7 +1591,7 @@ const ManagePage: NextPage = () => {
                     href={`/${(name || domainName).replace(".bst", "")}`}
                     target="_blank"
                     size="sm"
-                    h="36px"
+                    h="44px"
                     px={3.5}
                     rounded="9px"
                     bg="var(--bt-bg)"
@@ -1384,15 +1613,16 @@ const ManagePage: NextPage = () => {
                     />
                   </Box>
 
-                  {desktop && (
+                  {desktop && studioTab === 0 && <PreviewModal compact json={getJson()} onSave={saveProfile} />}
+                  {desktop && studioTab !== 0 && (
                     <Tooltip
                       label={mobileView ? "Switch to desktop preview" : "Switch to mobile preview"}
                       hasArrow
                     >
                       <IconButton
                         size="sm"
-                        h="36px"
-                        w="36px"
+                        h="44px"
+                        w="44px"
                         rounded="9px"
                         bg="var(--bt-bg)"
                         border="1px solid var(--bt-border)"
@@ -1413,7 +1643,7 @@ const ManagePage: NextPage = () => {
 
                   <Button
                     size="sm"
-                    h="36px"
+                    h="44px"
                     px={4}
                     rounded="9px"
                     bg={unsavedCount > 0 ? "var(--bt-accent)" : "var(--bt-surface-2)"}
@@ -1427,7 +1657,7 @@ const ManagePage: NextPage = () => {
                     className="save"
                     leftIcon={<LinkIcon type="RiSave2Line" size={16} />}
                     isLoading={isSaving || isConfirming}
-                    isDisabled={isLoading || isSaving || isConfirming || unsavedCount === 0}
+                    isDisabled={isLoading || isSaving || isConfirming || pendingUploads > 0 || unsavedCount === 0}
                     loadingText={isSaving ? "Saving…" : "Confirming…"}
                     onClick={saveProfile}
                     _hover={{
@@ -1498,12 +1728,31 @@ const ManagePage: NextPage = () => {
               {/* Left Pane: Flat 4-Tab Editor */}
               <Flex
                 direction="column"
-                w={["100%", "100%", "100%", "100%", "54%"]}
-                maxW={["100%", "100%", "100%", "100%", "760px"]}
+                flex={
+                  showPreviewPane
+                    ? ["1 1 100%", "1 1 100%", "1 1 100%", "1 1 100%", "0 0 54%"]
+                    : "1 1 100%"
+                }
+                w="100%"
+                maxW={
+                  showPreviewPane
+                    ? ["100%", "100%", "100%", "100%", "760px"]
+                    : "100%"
+                }
                 h={["auto", "auto", "auto", "auto", "100%"]}
-                borderRight={["none", "none", "none", "none", "1px solid var(--bt-border)"]}
+                borderRight={
+                  showPreviewPane
+                    ? ["none", "none", "none", "none", "1px solid var(--bt-border)"]
+                    : "none"
+                }
                 bg="var(--bt-bg)"
                 minH={0}
+                transition="flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1), max-width 0.34s cubic-bezier(0.22, 1, 0.36, 1)"
+                sx={{
+                  "@media (prefers-reduced-motion: reduce)": {
+                    transition: "none",
+                  },
+                }}
               >
                 <StudioDraftControls
                   key={`${isMainnet ? 8453 : 84532}:${domainName}:${effectiveAccount.toLowerCase()}`}
@@ -1511,8 +1760,11 @@ const ManagePage: NextPage = () => {
                   draft={getJson()}
                   published={json}
                   restore={restoreDraftProfile}
+                  onOpenWizard={() => setWizardOpen(true)}
                 />
                 <Tabs
+                  index={studioTab}
+                  onChange={setStudioTab}
                   variant="unstyled"
                   display="flex"
                   flexDirection="column"
@@ -1529,13 +1781,15 @@ const ManagePage: NextPage = () => {
                     flexShrink={0}
                     overflowX="auto"
                   >
-                    {["Profile", "AI Agent", "Blocks", "Socials & Wallets", "Design"].map((label) => (
+                    {["Page", "Appearance", "Assistant", "Settings"].map((label) => (
                       <Tab
                         key={label}
-                        h="38px"
-                        px={4}
+                        flex={1}
+                        minW={0}
+                        h="44px"
+                        px={[2, 4]}
                         rounded="9px"
-                        fontSize="14px"
+                        fontSize={["12px", "14px"]}
                         fontWeight="600"
                         color="var(--bt-ink-muted)"
                         bg="var(--bt-surface)"
@@ -1552,40 +1806,20 @@ const ManagePage: NextPage = () => {
                     ))}
                   </TabList>
 
-                  <TabPanels
-                    flex="1"
-                    minH={0}
-                    overflowY="auto"
-                    px={[4, 6]}
-                    py={5}
-                  >
+                  <TabPanels ref={tabPanelsRef} flex="1" minH={0} overflowY="auto" px={[3, 5]} py={5}>
                     <TabPanel p={0}>
+                      <StarterContent profile={getJson()} onOpenWizard={() => setWizardOpen(true)} />
+                      <ManageLinks key={`${domainName}:${effectiveAccount}`} json={getJson()} />
+                      <Drawer key={`${domainName}:${effectiveAccount}`} isOpen={profileDetailsOpen} onClose={() => setProfileDetailsOpen(false)} placement={desktop ? "right" : "bottom"} size="md"><DrawerOverlay /><DrawerContent bg="var(--bt-surface)" color="var(--bt-ink)" maxH="95dvh"><DrawerHeader>Edit your profile</DrawerHeader><DrawerCloseButton h="44px" w="44px" /><DrawerBody pb="calc(24px + env(safe-area-inset-bottom))">
                       <Stack spacing={4}>
                         <TitleInput />
                         <EditAvatar />
-                        <CropAvatar />
+                        {!wizardOpen && <CropAvatar />}
                         <BioTextInput />
                         <ManageSkills />
                       </Stack>
+                    <Box mt={5}><ManageSocials json={json} /></Box><Button h="44px" mt={5} w="100%" onClick={() => setProfileDetailsOpen(false)}>Done editing</Button></DrawerBody></DrawerContent></Drawer>
                     </TabPanel>
-
-                    <TabPanel p={0}>
-                      <ManageAiAgent />
-                    </TabPanel>
-
-                    <TabPanel p={0}>
-                      <Stack spacing={4}>
-                        <ManageLinks json={json} />
-                      </Stack>
-                    </TabPanel>
-
-                    <TabPanel p={0}>
-                      <Stack spacing={4}>
-                        <ManageReceivingWallets defaultEvmAddress={effectiveAccount} />
-                        <ManageSocials json={json} />
-                      </Stack>
-                    </TabPanel>
-
                     <TabPanel p={0}>
                       <Stack spacing={6}>
                         <Stack spacing={3}>
@@ -1614,6 +1848,14 @@ const ManagePage: NextPage = () => {
                         </Stack>
                       </Stack>
                     </TabPanel>
+                    <TabPanel p={0}>
+                      <AssistantSetup
+                        draft={getJson()}
+                        restore={restoreDraftProfile}
+                        inboxOpenKey={inboxOpenKey}
+                      />
+                    </TabPanel>
+                    <TabPanel p={0}><Stack spacing={6}><Box><Heading size="md" mb={3}>Receive payments</Heading><ManageReceivingWallets defaultEvmAddress={effectiveAccount} /></Box><AgentInsightsCard domainName={domainName} /><ManageProBanner domainName={domainName} /></Stack></TabPanel>
                   </TabPanels>
                 </Tabs>
 
@@ -1633,61 +1875,86 @@ const ManagePage: NextPage = () => {
                 )}
               </Flex>
 
-              {/* Right Pane: Viewport-Fitted Live Preview (Desktop xl+) */}
+              {/* Right Pane: Sliding Viewport-Fitted Live Preview (Desktop xl+) */}
               {isLoaded && desktop && (
-                <Center
-                  flex="1"
+                <Flex
+                  flex={showPreviewPane ? "1 1 46%" : "0 0 0%"}
+                  w={showPreviewPane ? "auto" : "0px"}
+                  minW={0}
                   h="100%"
-                  p={6}
-                  bg="radial-gradient(circle at 50% 0%, rgba(0, 82, 255, 0.08), transparent 60%)"
                   overflow="hidden"
+                  opacity={showPreviewPane ? 1 : 0}
+                  pointerEvents={showPreviewPane ? "auto" : "none"}
+                  aria-hidden={!showPreviewPane}
+                  transition="flex-basis 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease"
+                  sx={{
+                    "@media (prefers-reduced-motion: reduce)": {
+                      transition: "none",
+                    },
+                  }}
                 >
-                  <Flex
-                    direction="column"
-                    w={mobileView ? "390px" : "100%"}
-                    maxW={mobileView ? "390px" : "660px"}
+                  <Center
+                    w="100%"
+                    minW="420px"
                     h="100%"
-                    maxH="calc(100vh - 112px)"
-                    rounded={mobileView ? "32px" : "18px"}
-                    border="1px solid var(--bt-border-strong)"
-                    bg="var(--bt-surface)"
-                    boxShadow="0 28px 80px rgba(0, 0, 0, 0.55)"
+                    p={6}
+                    bg="radial-gradient(circle at 50% 0%, rgba(0, 82, 255, 0.08), transparent 60%)"
                     overflow="hidden"
-                    transition="width 0.25s ease, max-width 0.25s ease, border-radius 0.25s ease"
+                    transform={showPreviewPane ? "translateX(0)" : "translateX(48px)"}
+                    transition="transform 0.34s cubic-bezier(0.22, 1, 0.36, 1)"
+                    sx={{
+                      "@media (prefers-reduced-motion: reduce)": {
+                        transition: "none",
+                      },
+                    }}
                   >
-                    {/* Sleek modern viewport chrome */}
                     <Flex
-                      h="36px"
-                      px={4}
-                      align="center"
-                      justify="space-between"
-                      bg="rgba(16, 21, 30, 0.96)"
-                      borderBottom="1px solid var(--bt-border)"
-                      flexShrink={0}
+                      direction="column"
+                      w={mobileView ? "390px" : "100%"}
+                      maxW={mobileView ? "390px" : "660px"}
+                      h="100%"
+                      maxH="calc(100vh - 112px)"
+                      rounded={mobileView ? "32px" : "18px"}
+                      border="1px solid var(--bt-border-strong)"
+                      bg="var(--bt-surface)"
+                      boxShadow="0 28px 80px rgba(0, 0, 0, 0.55)"
+                      overflow="hidden"
+                      transition="width 0.25s ease, max-width 0.25s ease, border-radius 0.25s ease"
                     >
-                      <HStack spacing={1.5}>
-                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
-                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
-                        <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
-                      </HStack>
-                      <Text
-                        fontFamily="mono"
-                        fontSize="11px"
-                        color="var(--bt-ink-muted)"
-                        noOfLines={1}
+                      {/* Sleek modern viewport chrome */}
+                      <Flex
+                        h="44px"
+                        px={4}
+                        align="center"
+                        justify="space-between"
+                        bg="rgba(16, 21, 30, 0.96)"
+                        borderBottom="1px solid var(--bt-border)"
+                        flexShrink={0}
                       >
-                        {SITE_URL_SHORT}/{(name || domainName).replace(".bst", "")}
-                      </Text>
-                      <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
-                        {mobileView ? "390px" : "Desktop"}
-                      </Text>
-                    </Flex>
+                        <HStack spacing={1.5}>
+                          <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                          <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                          <Box w="8px" h="8px" rounded="full" bg="whiteAlpha.300" />
+                        </HStack>
+                        <Text
+                          fontFamily="mono"
+                          fontSize="11px"
+                          color="var(--bt-ink-muted)"
+                          noOfLines={1}
+                        >
+                          {SITE_URL_SHORT}/{(name || domainName).replace(".bst", "")}
+                        </Text>
+                        <Text fontFamily="mono" fontSize="10px" color="var(--bt-ink-muted)">
+                          {mobileView ? "390px" : "Desktop"}
+                        </Text>
+                      </Flex>
 
-                    <Box flex="1" minH={0} overflowY="auto" className="noscroll">
-                      <Preview json={getJson()} />
-                    </Box>
-                  </Flex>
-                </Center>
+                      <Box flex="1" minH={0} overflowY="auto" className="noscroll">
+                        <Preview json={getJson()} />
+                      </Box>
+                    </Flex>
+                  </Center>
+                </Flex>
               )}
             </Flex>
           ) : (
@@ -1697,6 +1964,19 @@ const ManagePage: NextPage = () => {
                 Loading {domainName || "Basename"} records from Base…
               </Text>
             </Center>
+          )}
+          {!isLoading && json && (
+            <OnboardingWizard
+              isOpen={wizardOpen}
+              domainName={domainName}
+              draftJson={getJson()}
+              recipientAddress={effectiveAccount}
+              onClose={handleCloseWizard}
+              onPublish={async () => {
+                handleCloseWizard();
+                await saveProfile();
+              }}
+            />
           )}
         </Flex>
       ) : (

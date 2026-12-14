@@ -234,7 +234,7 @@ const Preview = ({ json, w, h, isStatic }: Props) => {
                         <AiAssistant
                           json={json}
                           isStatic={isStatic}
-                          useStudioDraft={!isStatic}
+                          useStudioDraft={false}
                         />
                       </Box>
                     )}

@@ -147,7 +147,7 @@ export default function AddSocialButton() {
           backdropBlur={"6px"}
         />
         <ModalContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
+          bg="var(--bt-surface)"
         >
           <ModalHeader display="flex" gap={2} flexDir={"column"}>
             <Flex align={"center"} gap={2}>
@@ -246,7 +246,7 @@ export default function AddSocialButton() {
                 ).map((item) => (
                   <Button
                     gap={4}
-                    fontWeight={"bold"}
+                    fontWeight="600"
                     size={"lg"}
                     fontSize={"xl"}
                     justifyContent={"left"}
@@ -265,7 +265,7 @@ export default function AddSocialButton() {
             <ModalFooter gap={2} justifyContent={"left"}>
               <Button
                 color="white"
-                bgColor="var(--base1)"
+                bgColor="var(--bt-accent)"
                 isDisabled={selectedSocialUrl === ""}
                 onClick={addToSocial}
               >

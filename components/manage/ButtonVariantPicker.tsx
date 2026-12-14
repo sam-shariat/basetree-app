@@ -16,7 +16,7 @@ export default function ButtonVariantPicker() {
     <Stack spacing={2.5} pt={4} borderTop="1px solid var(--bt-border)">
       <Flex align="center" justify="space-between">
         <Text fontSize="13.5px" fontWeight="600" color="var(--bt-ink)">
-          Button Style
+          Button style
         </Text>
         <Box
           as="span"

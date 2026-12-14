@@ -1,5 +1,5 @@
 import { Box, Flex, Stack, Text } from "@chakra-ui/react";
-import React, { useEffect, ReactNode } from "react";
+import React, { ReactNode } from "react";
 import ManageSocial from "./ManageSocial";
 import { useAtom, useAtomValue } from "jotai";
 import { useLineIconsAtom, socialsArrayAtom } from "core/atoms";
@@ -51,18 +51,6 @@ export default function ManageSocials({ json }: Props) {
   const removeUrl = (index: number) => {
     setSocialsArray(arrayRemove(socialsArray, index));
   };
-
-  useEffect(() => {
-    const _socials: { key: string; value: string }[] = [];
-    if (json?.socials) {
-      for (const key in json.socials) {
-        if (json.socials[key]) {
-          _socials.push({ key, value: json.socials[key] });
-        }
-      }
-    }
-    setSocialsArray(_socials);
-  }, [json?.socials]);
 
   const onSortEnd = ({
     oldIndex,

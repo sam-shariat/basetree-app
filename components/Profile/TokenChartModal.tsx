@@ -102,7 +102,7 @@ export default function TokenChartModal({
           backdropFilter="auto"
           backdropBlur={"6px"}
         />
-        <ModalContent bg={color ? color : "var(--dark1)"}>
+        <ModalContent bg={color ? color : "var(--bt-surface)"}>
           <ModalHeader>{title}</ModalHeader>
           <ModalCloseButton />
           <ModalBody justifyContent={"center"} alignContent={"center"}>

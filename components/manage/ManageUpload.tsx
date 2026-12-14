@@ -30,7 +30,7 @@ import {
 import SelectOptionButton from "./SelectOptionButton";
 import { Styles } from "types";
 import { capFirstLetter } from "core/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LinkIcon } from "components/logos";
 import { useAtom } from "jotai";
 import { uploadedImages } from "core/atoms";
@@ -52,6 +52,8 @@ export default function ManageUpload({
   image,
 }: Props) {
   const toast = useToast();
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [progress, setProgress] = useState({ progress: 0, total: 0 });
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -87,7 +89,7 @@ export default function ManageUpload({
       toast({
         status: "warning",
         title: "File is too large",
-        description: "Maximum upload file size is 5 MB. Please select a smaller file.",
+        description: "Maximum upload file size is 3 MB. Please select a smaller file.",
         isClosable: true,
       });
       return;
@@ -95,6 +97,7 @@ export default function ManageUpload({
 
     setIsLoading(true);
     const result = await uploadBinaryFile(e);
+    if (!alive.current) return;
     setIsLoading(false);
 
     if (result.error || !result.uri) {
@@ -109,8 +112,7 @@ export default function ManageUpload({
     }
 
     const cid = result.uri.replace("ipfs://", "");
-    const proxied = `/api/ipfs/${cid}`;
-    mimetypes.includes("pdf") ? setUrl(proxied) : setImage(proxied);
+    mimetypes.includes("pdf") ? setUrl(result.uri) : setImage(result.uri);
     setImages((imgs) => (imgs && imgs.length > 0 ? [cid, ...imgs] : [cid]));
     setIsSuccess(true);
   };
@@ -142,19 +144,19 @@ export default function ManageUpload({
         type.includes("image") &&
         (images.length > galleryItems ? (
           <Button onClick={onOpen} w={"100%"} size={"lg"} height={"60px"}>
-            Select Image From Uploads
+            Choose uploaded image
           </Button>
         ) : (
           <Flex gap={4} flexDir={"column"}>
-            <Text fontWeight={"bold"} fontSize={"lg"}>
-              Select Image From Uploads
+            <Text fontWeight="600" fontSize="14px">
+              Choose uploaded image
             </Text>
             <SimpleGrid gap={4} columns={3}>
               {images.map(
                 (img) =>
                   img.length > 1 && (
                     <Button
-                      onClick={() => setImage(IPFS_IO_URL + img)}
+                      onClick={() => setImage(`ipfs://${img}`)}
                       key={"image-" + img}
                       borderRadius={12}
                       width={"100%"}
@@ -194,7 +196,7 @@ export default function ManageUpload({
           }
         >
           <LinkIcon type="RiUploadCloudLine" size="24" />
-          {isSuccess ? "Uploaded Image" : "Upload Image"}
+          {isSuccess ? "Image uploaded" : "Upload image"}
         </Button>
       ) : (
         <Button
@@ -207,7 +209,7 @@ export default function ManageUpload({
           onClick={() => pdfFileSelect !== undefined && pdfFileSelect.click()}
         >
           <LinkIcon type={isSuccess ? "RiCheckDoubleLine" : "RiUploadCloudLine"} size="24" />{" "}
-          {isSuccess ? "Upload Successful" : "Upload Document"}
+          {isSuccess ? "PDF uploaded" : "Upload PDF"}
         </Button>
       )}
       {progress.total > 0 && (
@@ -242,11 +244,11 @@ export default function ManageUpload({
           backdropBlur={"6px"}
         />
         <ModalContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
+          bg="var(--bt-surface)"
           h={"660px"}
         >
           <ModalHeader display="flex" gap={4} flexDir={"column"}>
-            Select Image From Uploads
+            Choose uploaded image
           </ModalHeader>
           <ModalCloseButton />
           <ModalBody>
@@ -257,7 +259,7 @@ export default function ManageUpload({
                     img.length > 1 && (
                       <Button
                         onClick={() => {
-                          setImage(IPFS_IO_URL + img);
+                          setImage(`ipfs://${img}`);
                           onClose();
                         }}
                         key={"image-" + img}

@@ -44,7 +44,7 @@ export default function NetworkModal() {
       </Tooltip>
       <Modal isOpen={isOpen} onClose={onClose} isCentered>
         <ModalOverlay bg="blackAlpha.500" backdropFilter="auto" backdropBlur={'6px'} />
-        <ModalContent bg={colorMode === 'dark' ? 'var(--dark1)' : 'var(--white)'}>
+        <ModalContent bg="var(--bt-surface)">
           <ModalHeader>Select Blockchain</ModalHeader>
           <ModalCloseButton />
           <ModalBody>

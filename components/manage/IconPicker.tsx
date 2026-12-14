@@ -92,7 +92,7 @@ export default function IconPicker({ value, setValue }: Props) {
       </Button>
       <Modal isOpen={isOpen} onClose={onClose} isCentered size={'lg'} scrollBehavior="inside">
         <ModalOverlay bg="blackAlpha.700" backdropFilter="auto" backdropBlur={'6px'} />
-        <ModalContent bg={colorMode === 'dark' ? 'var(--dark1)' : 'var(--white)'} h={'660px'}>
+        <ModalContent bg="var(--bt-surface)" h={'660px'}>
           <ModalHeader display="flex" gap={4} flexDir={'column'}>
             Select Icon
           </ModalHeader>
@@ -132,7 +132,8 @@ export default function IconPicker({ value, setValue }: Props) {
                           rounded={'full'}
                           value={searchText}
                           onChange={(e) => setSearchText(e.currentTarget.value)}
-                          placeholder="Search Icon"
+                          placeholder="Search all icons"
+                          aria-label="Search all icons"
                         />
                       </InputGroup>
                     </Flex>
@@ -145,10 +146,10 @@ export default function IconPicker({ value, setValue }: Props) {
                     />
                     <Stack gap={2} h={'320px'} overflow={'auto'}>
                       <SimpleGrid
-                        columns={4}
+                        columns={[4, 5]}
                         gap={[2, 3, 4]}
                         key={`icon-picker-${useLineIcons}-icons`}>
-                        {(searchText.length > 0 ? searchedIcons : availableIcons).map((val) => {
+                        {(searchText.length > 0 ? searchedIcons : availableIcons).slice(0, 120).map((val) => {
                           const Icon = Icons[val as keyof typeof Icons];
                           return (
                             <IconButton
@@ -159,9 +160,12 @@ export default function IconPicker({ value, setValue }: Props) {
                                 setValue(val);
                                 onClose();
                               }}
-                              p={[4, 6, 7]}
-                              py={8}>
-                              <Icon size={notMobile ? 56 : 32} />
+                              p={2}
+                              minH="64px"
+                              h="64px"
+                              w="100%"
+                              minW={0}>
+                              <Icon size={28} />
                             </IconButton>
                           );
                         })}

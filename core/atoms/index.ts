@@ -135,3 +135,14 @@ export const twitterVerifiedAtom = atomWithStorage<string>('_dHdpdHRlclZlcmlmaWV
 export const twitterFollowedAtom = atomWithStorage<string>('_aXNVc2VyRm9sbG93aW5n2VyRm9sbG9','');
 export const twitterRetweetedAtom = atomWithStorage<string>('_aGFzVXNlclJldHdlZXRlZDAxdHdlZ','');
 export const uploadedImages = atomWithStorage<string>('_RTBkamhYVVZSM2FrSjVla0ZVY0hkaFdWQkhU','');
+
+export const pendingUploadsAtom = atom(0);
+export const selectedBlockIdAtom = atom<string | null>(null);
+
+export const openStudioAssistantAtom = atom(false);
+
+export const openProfileDetailsAtom = atom(false);
+
+export const inboxCountAtom = atom<number>(0);
+
+export const studioTabAtom = atom<number>(0);

@@ -1,3 +1,4 @@
+import { decodePublishedRecord } from "core/lib/blocks/records";
 import type { GetServerSidePropsContext, Metadata, NextPage } from "next";
 import Head from "next/head";
 import React, { useEffect, useState } from "react";
@@ -122,6 +123,7 @@ import {
   getBasenameOwnership,
   getBasenameText,
 } from "@/core/lib/ens";
+import { buildProfileJsonLd } from "@/core/lib/ai/rootDiscovery";
 import axios from "axios";
 import {
   beautifyUrl,
@@ -136,7 +138,7 @@ import BuilderScore from "@/components/Profile/BuilderScore";
 import BioWithLinks from "@/components/Profile/Bio";
 import ProfileOnChainScore from "@/components/Profile/ProfileOnChainScore";
 import AiAssistant from "@/components/Profile/AiAssistant";
-import { normalizeAiConfig } from "@/core/lib/ai/config";
+import { normalizeAiConfig, type BasenameAiConfig } from "@/core/lib/ai/config";
 import { parseReceivingWalletsRecord } from "@/core/lib/wallets";
 
 interface LinkPageProps {
@@ -153,6 +155,8 @@ interface LinkPageProps {
 export async function getServerSideProps(context: GetServerSidePropsContext) {
   const { query } = context;
   let _name = query.name ? String(query.name) : "";
+  // Missing static assets must not be resolved as legacy profile names.
+  if (/\.(?:js|css|map|json|xml|txt|ico|png|jpe?g|gif|webp|svg|woff2?)$/i.test(_name)) return { notFound: true };
   const name =
     _name.toLowerCase().includes(`.${TLD}`) ||
     _name.toLowerCase().includes(`.${MAIN_TLD}`)
@@ -523,8 +527,9 @@ const DomainPage: NextPage<LinkPageProps> = ({
           }
 
           if (text.key === "xyz.basetree.links") {
-            if (text.value.includes("ipfs://")) {
-              const cidPath = text.value.slice(7);
+            const publishedRecord = decodePublishedRecord(text.value);
+            if (publishedRecord.kind === "ipfs") {
+              const cidPath = publishedRecord.uri.slice(7);
               for (const gateway of IPFS_URLS) {
                 try {
                   const links_result = await axios.get(gateway + cidPath);
@@ -540,7 +545,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
               }
             } else {
               try {
-                const __links: CustomLink[] = JSON.parse(text.value);
+                const __links = publishedRecord.kind === "inline" ? publishedRecord.value : null;
                 if (Array.isArray(__links)) {
                   __links.forEach((lnk) => {
                     _links.push(lnk);
@@ -582,8 +587,9 @@ const DomainPage: NextPage<LinkPageProps> = ({
           }
 
           if (text.key === "xyz.basetree.ai") {
-            if (text.value.includes("ipfs://")) {
-              const cidPath = text.value.slice(7);
+            const publishedRecord = decodePublishedRecord(text.value);
+            if (publishedRecord.kind === "ipfs") {
+              const cidPath = publishedRecord.uri.slice(7);
               for (const gateway of IPFS_URLS) {
                 try {
                   const aiRes = await axios.get(gateway + cidPath);
@@ -597,7 +603,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
               }
             } else {
               try {
-                _aiConfig = normalizeAiConfig(JSON.parse(text.value));
+                _aiConfig = normalizeAiConfig(publishedRecord.kind === "inline" ? publishedRecord.value as Partial<BasenameAiConfig> : null);
               } catch {
                 // ignore malformed json
               }
@@ -759,6 +765,24 @@ const DomainPage: NextPage<LinkPageProps> = ({
         <meta name="fc:frame:button:2:action" content="post" />
         <meta name="fc:frame:button:2:target" content={`${SITE_URL}api/frames`} />
 
+        {nftJson?.status !== "error" && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{
+              __html: JSON.stringify(
+                buildProfileJsonLd({
+                  origin: SITE_URL,
+                  domainName,
+                  displayName: ogTitle || domainName,
+                  bio: description,
+                  avatar,
+                  socials: json?.socials,
+                  skills: skills || undefined,
+                })
+              ),
+            }}
+          />
+        )}
       </Head>
 
       <Flex
@@ -874,7 +898,7 @@ const DomainPage: NextPage<LinkPageProps> = ({
 
                 <Stack width="100%" gap={3}>
                   <Links
-                    json={{ links: [] }}
+                    json={{ links }}
                     color={
                       getIconInButtonColor(
                         variant,

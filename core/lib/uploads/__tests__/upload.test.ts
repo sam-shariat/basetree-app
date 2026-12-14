@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { NextApiRequest, NextApiResponse } from "next";
-import handler from "../../../../pages/api/upload.ts";
+import defaultHandler, { createUploadHandler } from "../../../../pages/api/upload.ts";
+const handler = createUploadHandler({ authorize: async () => true });
 
 const jwt = "test.header.signature";
 const cid = "bafkreidvbhs33ighmljlvr7zbv2ywwzcmp5adtf4kqvlly67cy56bdtmve";
@@ -126,4 +127,16 @@ test("malformed responses and network exceptions fail safely", async () => {
   assert.equal(status, 502);
   assert.match(result.error, /Unable to reach Pinata/);
   assert.ok(!JSON.stringify(result).includes(jwt));
+});
+
+
+test("upload authorization rejects unsigned requests before reading the provider configuration", async () => {
+  let code = 0;
+  let body: any;
+  const res = { status(value: number) { code = value; return this; }, json(value: unknown) { body = value; return this; } } as unknown as NextApiResponse;
+  await defaultHandler({ method: "POST", body: fileBody } as NextApiRequest, res);
+  assert.equal(code, 403);
+  assert.match(body.error, /wallet/);
+  await createUploadHandler({ authorize: async () => { throw new Error("Unavailable"); } })({ method: "POST", body: fileBody } as NextApiRequest, res);
+  assert.equal(code, 503);
 });

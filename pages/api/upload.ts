@@ -1,3 +1,4 @@
+import { studioAuthMessage, studioRequestDigest, verifyStudioProof } from "../../core/lib/studio/auth.ts";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 export const config = {
@@ -13,14 +14,31 @@ function isValidJwt(token: string): boolean {
   return parts.length === 3 && parts.every((p) => /^[A-Za-z0-9_-]+$/.test(p));
 }
 
-export default async function handler(
-  req: NextApiRequest,
-  res: NextApiResponse
-) {
+interface UploadDependencies { authorize: (body: any) => Promise<boolean> }
+async function authorizeUpload(body: any): Promise<boolean> {
+  if (!body || typeof body.name !== "string" || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.base\.eth$/.test(body.name) || !body.proof) return false;
+  const [{ mainViemClient }, { getBasenameOwnership }, { consumeStudioNonce }] = await Promise.all([
+    import("@/core/lib/viemClients"), import("@/core/lib/ens"), import("@/core/lib/studio/nonceStore"),
+  ]);
+  const { type, data, fileName, mimeType } = body;
+  const auth = await verifyStudioProof(body.name, body.proof, studioRequestDigest({ name: body.name, draftProfile: { upload: { type, data, fileName, mimeType } }, messages: [] }), {
+    verifySignature: (address, message, signature) => mainViemClient.verifyMessage({ address: address as `0x${string}`, message, signature: signature as `0x${string}` }),
+    canManage: async (name, address) => (await getBasenameOwnership(name, address)).canManage,
+    consumeNonce: consumeStudioNonce,
+  }, "upload");
+  return auth.ok;
+}
+export function createUploadHandler(dependencies: UploadDependencies = { authorize: authorizeUpload }) {
+return async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  try {
+    if (!await dependencies.authorize(req.body)) return res.status(403).json({ error: "Confirm this upload with the wallet that manages your Basename." });
+  } catch {
+    return res.status(503).json({ error: "Upload authorization is temporarily unavailable. Please try again." });
+  }
   // Upload credentials must remain server-only.
   const pinataJwt = (process.env.PINATA_JWT || "").trim();
 
@@ -64,8 +82,8 @@ export default async function handler(
         return res.status(400).json({ error: "Missing base64 file data" });
       }
       const cleanBase64 = data.includes(",") ? data.slice(data.indexOf(",") + 1) : data;
-      if (cleanBase64.length > 4 * Math.ceil((5 * 1024 * 1024) / 3)) {
-        return res.status(413).json({ error: "File exceeds 5 MB limit" });
+      if (cleanBase64.length > 4 * Math.ceil((3 * 1024 * 1024) / 3)) {
+        return res.status(413).json({ error: "File exceeds 3 MB limit" });
       }
       if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) || cleanBase64.length % 4 !== 0) {
         return res.status(400).json({ error: "Invalid base64 file data" });
@@ -81,8 +99,8 @@ export default async function handler(
       });
     }
 
-    if (blob.size > 5 * 1024 * 1024) {
-      return res.status(413).json({ error: "File exceeds 5 MB limit" });
+    if (blob.size > 3 * 1024 * 1024) {
+      return res.status(413).json({ error: "File exceeds 3 MB limit" });
     }
 
     form.append("file", blob, name);
@@ -126,3 +144,6 @@ export default async function handler(
     });
   }
 }
+
+}
+export default createUploadHandler();

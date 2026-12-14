@@ -227,6 +227,16 @@ const minimalVariant = defineStyle((props) => {
 });
 
 export const buttonTheme = defineStyleConfig({
+  baseStyle: {
+    fontFamily: "body", fontWeight: "600", borderRadius: "9px",
+    transition: "background .15s ease, border-color .15s ease, transform .15s ease",
+    _focusVisible: { outline: "2px solid var(--bt-accent)", outlineOffset: "3px", boxShadow: "none" },
+  },
+  sizes: {
+    sm: { h: "44px", minW: "44px", fontSize: "13px" },
+    md: { h: "44px", minW: "44px", fontSize: "14px" },
+    lg: { h: "48px", minW: "48px", fontSize: "15px" },
+  },
   variants: {
     soft: softVariant,
     glass: glassVariant,

@@ -52,7 +52,7 @@ import { capFirstLetter } from 'core/utils';
           borderRadius={10}
           minWidth={'100%'}
           size="lg"
-          backgroundColor={colorMode === 'dark' ? 'whiteAlpha.100' : 'blackAlpha.100'}
+          backgroundColor="var(--bt-surface)"
           display={'flex'}
           flexGrow={1}>
           <AccordionItem border={0} borderRadius={10} width={'100%'}>
@@ -64,7 +64,7 @@ import { capFirstLetter } from 'core/utils';
                 width={'100%'}>
                 <DragHandle />
                 {icon}
-                <Text fontWeight={'bold'} display={'flex'} flex={1}>
+                <Text fontWeight="600" display={'flex'} flex={1}>
                   {title.replace(/[0-9]/g, '')}
                 </Text>
                 <AccordionIcon />
@@ -108,7 +108,7 @@ import { capFirstLetter } from 'core/utils';
                 <Flex gap={2} width={'100%'}>
                   <Button
                     color="white"
-                    bgColor="var(--base1)"
+                    bgColor="var(--bt-accent)"
                     isDisabled={txt === url}
                     onClick={() => setUrl(title.toLowerCase(), txt)}>
                     Save

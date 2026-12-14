@@ -1,3 +1,4 @@
+import { isValidEvmAddress } from "../wallets.ts";
 import type { CustomLink } from "../../../types/index.ts";
 
 export type BlockNode = CustomLink & { id: string; [key: string]: unknown };
@@ -76,7 +77,8 @@ export function applyBlockOperations(input: readonly BlockNode[], operations: re
     if (operation.type === "remove") blocks.splice(index, 1);
     else if (operation.type === "update") {
       if ("id" in operation.patch) throw new Error("Block identity cannot be changed.");
-      blocks[index] = { ...blocks[index], ...clone(operation.patch) };
+      const patch = clone(operation.patch);
+      blocks[index] = { ...blocks[index], ...patch, ...(patch.styles ? { styles: { ...blocks[index].styles, ...patch.styles } } : {}) };
     } else if (operation.type === "duplicate") {
       if (!operation.newId || blocks.some(block => block.id === operation.newId)) throw new Error("Duplicate block identity.");
       blocks.splice(index + 1, 0, { ...clone(blocks[index]), id: operation.newId });
@@ -97,7 +99,10 @@ export const encodedJsonBytes = (value: unknown) => new TextEncoder().encode(JSO
 export function blockValidationErrors(blocks: readonly CustomLink[]): string[] {
   const errors: string[] = [];
   for (const block of blocks) {
-    if (!BLOCK_TYPES.includes(block.type as typeof BLOCK_TYPES[number])) continue;
+    if (!BLOCK_TYPES.includes(block.type as typeof BLOCK_TYPES[number]) || block.hidden === true || block.styles?.hidden === true) continue;
+    if (["payment button", "donate button"].includes(block.type) && !isValidEvmAddress(block.styles?.eth)) {
+      errors.push(`${block.title || block.type}: enter a valid receiving EVM wallet before publishing.`);
+    }
     const urlTypes = ["simple link", "image link", "youtube video", "soundcloud track", "pdf document", "tweet", "farcaster cast", "embed"];
     if (!urlTypes.includes(block.type)) continue;
     const raw = typeof block.url === "string" ? block.url.trim() : "";

@@ -31,13 +31,14 @@ export default function SelectSlider({
   const [showTooltip, setShowTooltip] = useState(false);
   return (
     <Stack w={"100%"} gap={3} mb={4} py={3}>
-      <Text fontWeight={"bold"}>{title}</Text>
+      <Text fontWeight="600" fontSize="13px" color="var(--bt-ink)">{title}</Text>
       <Slider
-        id="slider"
-        defaultValue={value ? value : 0}
+        aria-label={title || "Size"}
+        value={Number.isFinite(value) ? value : 0}
+        minH="44px"
         min={min}
         max={max}
-        colorScheme="blue"
+        colorScheme="brand"
         onChange={(v) => setValue(v)}
         onMouseEnter={() => setShowTooltip(true)}
         onMouseLeave={() => setShowTooltip(false)}

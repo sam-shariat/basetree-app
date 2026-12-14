@@ -93,3 +93,12 @@ test("legacy hydration respects old order metadata without re-sorting subsequent
   const moved = applyBlockOperations(imported, [{ type: "move", id: imported[0].id }]);
   assert.deepEqual(moved.map(block => block.title), ["Second", "First"]);
 });
+
+test("publication rejects visible payment blocks without recipients and preserves incomplete hidden content", async () => {
+  const { blockValidationErrors } = await import("../model.ts");
+  const payment = { type: "payment button", title: "Support", url: "", image: "", content: "", styles: {} };
+  assert.match(blockValidationErrors([payment])[0], /receiving EVM wallet/);
+  assert.deepEqual(blockValidationErrors([{ ...payment, styles: { eth: `0x${"2".repeat(40)}` } }]), []);
+  assert.deepEqual(blockValidationErrors([{ ...payment, hidden: true }]), []);
+  assert.deepEqual(blockValidationErrors([{ ...payment, type: "pdf document", title: "Draft PDF", hidden: true }]), []);
+});

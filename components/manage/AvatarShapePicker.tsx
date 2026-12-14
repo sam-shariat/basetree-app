@@ -47,7 +47,7 @@ export default function AvatarShapePicker() {
             borderRadius={0}
             width={'100%'}
             justifyContent="space-between">
-            <Text fontSize={'lg'}>Avatar Shape</Text>
+            <Text fontSize="14px">Avatar Shape</Text>
             <Box w={'34px'}>
               <Avatar url={avatar} shape={avatarShape} shadow="none" />
             </Box>

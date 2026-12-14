@@ -11,15 +11,15 @@ const SOLANA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BTC_RE = /^(bc1[a-z0-9]{25,87}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/;
 
 export function isValidEvmAddress(addr?: string): boolean {
-  return Boolean(addr && EVM_RE.test(addr.trim()));
+  return Boolean(typeof addr === "string" && EVM_RE.test(addr.trim()));
 }
 
 export function isValidSolanaAddress(addr?: string): boolean {
-  return Boolean(addr && SOLANA_RE.test(addr.trim()));
+  return Boolean(typeof addr === "string" && SOLANA_RE.test(addr.trim()));
 }
 
 export function isValidBitcoinAddress(addr?: string): boolean {
-  return Boolean(addr && BTC_RE.test(addr.trim()));
+  return Boolean(typeof addr === "string" && BTC_RE.test(addr.trim()));
 }
 
 export function parseReceivingWalletsRecord(

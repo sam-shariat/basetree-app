@@ -29,6 +29,7 @@ export interface Message {
 }
 
 export interface Styles {
+  hidden?: boolean;
   height?: string;
   shadow?: string;
   popup?: boolean;
@@ -73,6 +74,9 @@ export interface Styles {
 
 export interface CustomLink {
   id?: string;
+  hidden?: boolean;
+  agentKnowledge?: boolean;
+  extractPdfForAgent?: boolean;
   type: string;
   title: string;
   url: string;

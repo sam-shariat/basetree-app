@@ -136,8 +136,8 @@ div {
   scrollbar-width: thin !important;
 }
 
-.bn-editor * {
-  font-family: "Poppins", sans-serif;
+.bn-editor, .bn-editor * {
+  font-family: inherit;
 }
 
 .bn-container[data-block-view] .bn-editor {
@@ -499,4 +499,13 @@ body {
 .react-calendar-heatmap rect {
   stroke-width: 1;
   stroke: #fff;
+}
+/* Respect device motion preferences throughout the shared app and older widgets. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -235,15 +235,16 @@ export default function ConnectWalletButton({
           ? style.width
           : title !== "Connect"
           ? ["100%", "100%", "fit-content"]
-          : ["168px", "fit-content"]
+          : "fit-content"
       }
     >
       {wagmiConnected && address ? (
         <Menu>
           <MenuButton
             as={Button}
+            aria-label={`Wallet ${address}`}
             size="md"
-            h="40px"
+            h="44px"
             rounded="10px"
             w="auto"
             px={2.5}
@@ -256,6 +257,7 @@ export default function ConnectWalletButton({
             <Flex gap={2.5} align="center">
               {primaryName ? (
                 <Avatar
+                  display={!small ? "none" : "block"}
                   bgColor="var(--bt-accent)"
                   rounded="full"
                   src={avatar}
@@ -267,7 +269,7 @@ export default function ConnectWalletButton({
                   h="24px"
                   rounded="full"
                   bg="var(--bt-surface-2)"
-                  display="flex"
+                  display={!small ? "none" : "flex"}
                   alignItems="center"
                   justifyContent="center"
                 >
@@ -275,6 +277,8 @@ export default function ConnectWalletButton({
                 </Box>
               )}
               <Text
+                maxW={!small ? "76px" : undefined}
+                noOfLines={1}
                 fontWeight="600"
                 fontFamily="mono"
                 textAlign="left"
@@ -286,7 +290,7 @@ export default function ConnectWalletButton({
                   ? primaryName.length > (!small ? 10 : 18)
                     ? primaryName.slice(0, !small ? 10 : 18) + "..."
                     : primaryName
-                  : truncAddress(address)}
+                  : !small ? `${address.slice(0, 4)}…${address.slice(-3)}` : truncAddress(address)}
               </Text>
             </Flex>
           </MenuButton>
@@ -467,8 +471,8 @@ export default function ConnectWalletButton({
             _hover={{ bg: "var(--bt-accent-hover)", transform: "translateY(-1px)" }}
             _active={{ transform: "translateY(0)" }}
             transition="all 0.15s ease"
-            height="40px"
-            px={5}
+            height="44px"
+            px={[4, 5]}
             fontSize="14px"
             fontWeight="600"
             width={title !== "Connect" ? ["100%", "100%", "fit-content"] : "auto"}

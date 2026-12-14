@@ -68,7 +68,7 @@ export default function AddModal({ type = 'square' }: { type: 'square' | 'full' 
       )}
       <Modal isOpen={isOpen} onClose={onClose} isCentered size={['full','full','lg','xl','2xl']}>
         <ModalOverlay bg="blackAlpha.700" backdropFilter="auto" backdropBlur={'6px'} />
-        <ModalContent bg={colorMode === 'dark' ? 'var(--dark1)' : 'var(--white)'}>
+        <ModalContent bg="var(--bt-surface)">
           <ModalHeader>Add New</ModalHeader>
           <ModalCloseButton />
           <ModalBody justifyContent={'center'} alignContent={'center'}>

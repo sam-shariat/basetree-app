@@ -44,23 +44,23 @@ export default function SelectOption({
 
   return (
     <Flex gap={2} width={"100%"} alignItems={"center"} justify={"center"} w={'100%'}>
-      {showTitle && title && <FormLabel fontWeight={"bold"} fontSize={"lg"}>
+      {showTitle && title && <FormLabel fontWeight="600" fontSize="14px">
         {title}
       </FormLabel>}
-      <FormControl onChange={(e) => console.log(e)} w={'100%'}>
+      <FormControl w={'100%'}>
         <Select
           isMulti={isMulti}
           name={title}
           options={options}
           menuPosition={"fixed"}
-          defaultValue={
+          value={
             isMulti
               ? value
-              : { value: value, label: capFirstLetter(value.toString()) }
+              : options.find((option: any) => option.value === value) || { value: value, label: capFirstLetter(String(value || "")) }
           }
           size={size}
           //@ts-ignore
-          onChange={(e) => setValue(isMulti ? e : e.value)}
+          onChange={(e) => { if (e) setValue(isMulti ? e : e.value); }}
           placeholder={`Select ${title}`}
           closeMenuOnSelect={true}
           chakraStyles={{
@@ -73,6 +73,11 @@ export default function SelectOption({
               ...provided,
               borderBottomLeftRadius: state.menuIsOpen ? 0 : "md",
               borderBottomRightRadius: state.menuIsOpen ? 0 : "md",
+              minHeight: "44px",
+              background: "var(--bt-bg)",
+              color: "var(--bt-ink)",
+              borderRadius: "9px",
+              borderColor: state.isFocused ? "var(--bt-accent)" : "var(--bt-border-strong)",
               transitionDuration: 0,
             }),
             group: (provided) => ({

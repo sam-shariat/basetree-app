@@ -69,3 +69,9 @@ test("replay-store outages fail closed instead of silently falling back", async 
   deps.consumeNonce = async () => { throw new Error("Unavailable"); };
   await assert.rejects(() => verifyStudioProof(name, proof, digest, deps), /Unavailable/);
 });
+
+test("proofs are bound to their purpose and private test context", async () => {
+  const proof = await makeProof();
+  assert.equal((await verifyStudioProof(name, proof, digest, dependencies(), "upload")).ok, false);
+  assert.notEqual(studioRequestDigest({ ...payload, context: { mode: "test" } }), digest);
+});

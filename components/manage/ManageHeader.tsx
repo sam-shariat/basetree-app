@@ -47,13 +47,10 @@ export default function ManageHeader() {
       <Button fontWeight="bold" variant="ghost" p={2} gap={2} size={"lg"}>
         <Logo />
         <Heading
-          bgGradient={useColorModeValue(
-            "linear(to-r, var(--base2), var(--blue2))",
-            "linear(to-r, var(--base0), var(--blue0))"
-          )}
+          bg="var(--bt-accent)"
           bgClip="text"
           fontSize={"xl"}
-          fontWeight={"bold"}
+          fontWeight="600"
         >
           {name.replace(".bst","")}
         </Heading>

@@ -79,7 +79,7 @@ export default function SwapModal({ title, url, type, styles, icon }: Props) {
           backdropFilter="auto"
           backdropBlur={"6px"}
         />
-        <ModalContent bg={color ? color : "var(--dark1)"}>
+        <ModalContent bg={color ? color : "var(--bt-surface)"}>
           <ModalHeader>{title}</ModalHeader>
           <ModalCloseButton />
           <ModalBody justifyContent={'center'} alignContent={'center'}>
