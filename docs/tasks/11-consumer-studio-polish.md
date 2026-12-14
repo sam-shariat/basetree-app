@@ -1,6 +1,6 @@
 # 11 — Consumer Studio flow, onboarding and release QA
 
-Status: P1; planned; depends on 08–10. Implementation not started.
+Status: P1; verified_local; release acceptance pending; depends on 08–10. Implementation is locally verified; no pushes until release acceptance is complete.
 
 Master plan: [Consumer Studio builder and agent editing](studio-builder-and-agent-plan.md).
 
@@ -21,3 +21,11 @@ Full create/import/edit/recover/assistant/apply/undo/publish flows; access to al
 
 ## Definition of Done
 Representative owners complete core tasks without instruction; no tested flow confuses local saving with publication. Every previously supported utility remains reachable and functional. All phase regression suites, public discovery checks and accessibility/mobile gates pass. Rollout/rollback and remaining limitations are recorded; no unsupported success metrics are claimed.
+
+## Implemented locally
+Studio now has Page, Appearance, Assistant and Settings tabs. Page focuses on the editable canvas; profile/social details open separately. Personal page, Portfolio and Receive payments starting sets contain editable placeholders with no fabricated links or claims. Assistant setup starts with purpose, greeting, capabilities and starter questions; existing skills/integrations/discovery remain in Advanced settings. A separate preview offers phone/desktop widths and a clear return to editing.
+
+Primary controls use 44px targets, mobile editors use a full-height sheet with safe-area padding, and the workspace toolbar wraps on narrow screens. Draft, uploaded public assets and wallet-confirmed publication are described separately. Feature rollback uses the legacy-editor environment flag over the shared draft. No representative-owner usability or success metrics have been claimed; actual owner sessions and a wallet-confirmed publication remain acceptance checks before release.
+
+## Verification and release status
+Local implementation passes 100 automated tests, `npx tsc --noEmit`, production build, production-server route/API checks and the applicable desktop/mobile browser fixtures. See [verification evidence](studio-implementation-verification.md). No pushes/deployments. Real owner-wallet acceptance and representative-owner usability remain pending; public model smoke is blocked by the existing 30/30 monthly quota. These are local verification results, not a claim that the release Definition of Done is complete.

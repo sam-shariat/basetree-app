@@ -1,6 +1,6 @@
 # 08 — Visual drag-and-drop builder
 
-Status: P1; planned; depends on 07. Implementation not started.
+Status: P1; verified_local; release acceptance pending; depends on 07. Implementation is local only; user requested no pushes until all tasks are finished.
 
 Master plan: [Consumer Studio builder and agent editing](studio-builder-and-agent-plan.md).
 
@@ -21,3 +21,11 @@ Browser tests for editing then dragging without loss, multiple same-type blocks,
 
 ## Definition of Done
 An owner can add, edit, arrange, duplicate, delete/undo and publish without a second local Save. All old block types remain reachable and functional. Touch scrolling, form inputs and keyboard navigation survive dragging. Public profile matches the published canvas. No chain write occurs without wallet confirmation. Ship behind a rollback flag until legacy regression/QA passes.
+
+## Implemented locally
+`components/studio/BlockBuilder.tsx` owns the canvas, selection, insertion rail, searchable draggable palette, file picker/drop and responsive inspector. Public renderers are inert in editing mode. The shared operation model handles movement/duplication/deletion and full-profile history supplies Undo/Redo. dnd-kit is pinned to core 6.3.1/sortable 10.0.0/utilities 3.2.2. Mouse, delayed touch, keyboard and explicit position controls coexist with normal field editing.
+
+Uploads require a fresh owner/manager signature bound to the exact asset and purpose. Pending uploads block Publish; stale wallet/page or deleted-editor completions cannot attach assets. New references are canonical `ipfs://`; existing gateway/relative URLs remain readable. The 3 MB limit accounts for base64 overhead under the deployment request ceiling. Active IPFS documents are sandboxed/attached and all proxy reads are bounded. Set `NEXT_PUBLIC_STUDIO_LEGACY_EDITOR=true` and rebuild to roll back to the previous list over the same shared draft.
+
+## Verification and release status
+Local implementation passes 100 automated tests, `npx tsc --noEmit`, production build, production-server route/API checks and the applicable desktop/mobile browser fixtures. See [verification evidence](studio-implementation-verification.md). No pushes/deployments. Real owner-wallet acceptance and representative-owner usability remain pending; public model smoke is blocked by the existing 30/30 monthly quota. These are local verification results, not a claim that the release Definition of Done is complete.

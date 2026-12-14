@@ -187,3 +187,6 @@ Planning is complete when the review evidence, interaction direction, architectu
 ## Planning verification
 
 This change contains documentation only. All relative plan/spec links resolve and `git diff --check` passes. Existing application baseline: 36/36 tests pass, `npx tsc --noEmit` exits 0, and local Studio `/name/basetree.base.eth` returns HTTP 200. These checks do not validate the proposed UI or new agent behavior; implementation tests and visual/mobile checks remain required in tasks 07–11. No implementation, deployment or chain transaction was performed for this plan.
+
+## Implementation checkpoint — 2026-12-13
+Tasks 07–12 are implemented and locally verified; [task 12](12-ui-theme-alignment.md) adds the requested legacy theme alignment. The canvas retains an environment rollback to the shared-draft legacy list. See [verification evidence and release acceptance](studio-implementation-verification.md) for all test/UI/API gates, mock-versus-real boundaries, the existing chat quota blocker and pending owner-wallet/usability checks. No new remote changes are authorized until acceptance is complete. The planning-only verification above records the original planning baseline; it does not describe the current implementation.

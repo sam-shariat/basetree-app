@@ -1,6 +1,6 @@
 # 10 — Published block knowledge and agent reliability
 
-Status: P1; planned; depends on 07; integrate after 09. Implementation not started.
+Status: P1; verified_local; release acceptance pending; depends on 07; integrate after 09. Implementation is locally verified; no pushes until release acceptance is complete.
 
 Master plan: [Consumer Studio builder and agent editing](studio-builder-and-agent-plan.md).
 
@@ -21,3 +21,11 @@ Published-vs-draft isolation, hidden/excluded/unknown blocks, policy/cache chang
 
 ## Definition of Done
 Visitors can find relevant published content with evidence, never unpublished drafts. Cancellation halts provider/tool work. Failover and retries do not repeat actions/proposals. Assistant limits match billing. Every new retrieval tool has bounded input/output and fail-closed behavior. PDF capability ships only after its isolation/security/error acceptance checks pass; otherwise stays visibly unavailable.
+
+## Implemented locally
+`core/lib/blocks/knowledge.ts` supplies stable legacy IDs, visibility and assistant-use policy, bounded rich-text excerpts and exact block citations. `core/lib/ai/blockKnowledge.ts` retrieves bounded immutable IPFS content and rechecks the supplied current published policy before cache access. Chat/MCP/llms requests refresh resolver policy; public callers cannot select an owner draft. MCP remains read-only. PDF extraction is deliberately unavailable and visibly link-only, including binary reads through the profile-link reader.
+
+`runtime.ts` propagates cancellation through providers, native fetch, Impit and tools. Provider fallback caches read results across attempts and stops after tokens/citations/cards or non-read proposals commit. Tool execution is allowlisted per request. Public errors omit upstream credentials/details. External link/webhook reads validate and pin public DNS answers, revalidate redirects, and enforce time/byte budgets. Usage labels reflect finite server entitlements. Automated retrieval evaluations cover source/citation isolation, excluded/hidden/unknown blocks, policy changes, oversized documents and injected delimiter text; provider tests exercise actual fallback loops with mocked transports.
+
+## Verification and release status
+Local implementation passes 100 automated tests, `npx tsc --noEmit`, production build, production-server route/API checks and the applicable desktop/mobile browser fixtures. See [verification evidence](studio-implementation-verification.md). No pushes/deployments. Real owner-wallet acceptance and representative-owner usability remain pending; public model smoke is blocked by the existing 30/30 monthly quota. These are local verification results, not a claim that the release Definition of Done is complete.
