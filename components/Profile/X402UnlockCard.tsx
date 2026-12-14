@@ -11,9 +11,11 @@ import {
 } from "@chakra-ui/react";
 import {
   RiCheckLine,
+  RiCloseLine,
   RiExternalLinkLine,
   RiLock2Line,
   RiShieldCheckLine,
+  RiSwapLine,
 } from "react-icons/ri";
 import {
   useAccount,
@@ -26,8 +28,13 @@ import { base } from "wagmi/chains";
 import { formatUnits, isAddress, parseUnits, type Address } from "viem";
 import { ConnectWalletButton } from "components/walletConnect";
 import { TokenLogo } from "components/TokenLogo";
+import SwapToPayPanel from "components/Profile/SwapToPayPanel";
 import { BASE_BUILDER_DATA_SUFFIX } from "core/lib/builderCode";
-import { ERC20_TRANSFER_ABI } from "core/lib/payments";
+import {
+  ERC20_TRANSFER_ABI,
+  getDefaultUsdcToken,
+  getNativeTokenOption,
+} from "core/lib/payments";
 import { truncAddress } from "core/utils";
 
 export interface X402UnlockCardData {
@@ -62,10 +69,12 @@ export default function X402UnlockCard({ card, onUnlocked }: Props) {
   const [stage, setStage] = useState("");
   const [txHash, setTxHash] = useState("");
   const [unlocked, setUnlocked] = useState(false);
+  const [showSwap, setShowSwap] = useState(false);
+  const [swapFundedNotice, setSwapFundedNotice] = useState(false);
 
   const usdcAddr = card.asset as Address;
 
-  const { data: rawUsdcBalance } = useReadContract({
+  const { data: rawUsdcBalance, refetch: refetchUsdcBalance } = useReadContract({
     address: isAddress(card.asset) ? usdcAddr : undefined,
     abi: ERC20_TRANSFER_ABI,
     functionName: "balanceOf",
@@ -303,14 +312,83 @@ export default function X402UnlockCard({ card, onUnlocked }: Props) {
         )}
 
         {hasInsufficientUsdc && !unlocked && (
-          <Text fontSize="12px" color="#F87171">
-            Insufficient USDC on Base Mainnet (need ${card.amountUsdc} USDC).
+          <Stack
+            spacing={2}
+            p={3}
+            rounded="10px"
+            bg="rgba(248, 113, 113, 0.08)"
+            border="1px solid rgba(248, 113, 113, 0.25)"
+          >
+            <Flex justify="space-between" align="center" gap={2} flexWrap="wrap">
+              <Text fontSize="12px" color="#FCA5A5">
+                Need ${card.amountUsdc} USDC on Base Mainnet (wallet has $
+                {formattedUsdcBal ?? "0.00"}).
+              </Text>
+              <Button
+                size="sm"
+                h="36px"
+                px={3}
+                rounded="8px"
+                bg="var(--bt-bg)"
+                color="#93B8FF"
+                border="1px solid rgba(0, 82, 255, 0.45)"
+                fontSize="12px"
+                fontWeight="600"
+                leftIcon={
+                  showSwap ? <RiCloseLine size={15} /> : <RiSwapLine size={15} />
+                }
+                _hover={{ bg: "var(--bt-surface-2)" }}
+                onClick={() => setShowSwap((v) => !v)}
+              >
+                {showSwap ? "Hide Swap" : `Swap to $${card.amountUsdc} Base USDC`}
+              </Button>
+            </Flex>
+          </Stack>
+        )}
+
+        {swapFundedNotice && !hasInsufficientUsdc && !unlocked && (
+          <Text fontSize="12px" fontWeight="600" color="#4ADE80">
+            Base USDC topped up — click below to pay and unlock {card.skillCommand}.
           </Text>
+        )}
+
+        {showSwap && address && !unlocked && (
+          <Box
+            p={3}
+            rounded="11px"
+            bg="var(--bt-bg)"
+            border="1px solid var(--bt-border-strong)"
+          >
+            <SwapToPayPanel
+              recipient={address}
+              recipientHeading="Top up your Base wallet"
+              recipientLabel="Your connected wallet (Base)"
+              actionVerb="Swap to Base USDC"
+              initialFromChain="base"
+              initialFromToken={getNativeTokenOption(8453)}
+              initialToChain="base"
+              initialToToken={getDefaultUsdcToken(8453)}
+              initialAmount={card.amountUsdc}
+              amountMode="to"
+              compact
+              onSuccess={() => {
+                refetchUsdcBalance();
+                setShowSwap(false);
+                setSwapFundedNotice(true);
+                toast({
+                  status: "success",
+                  title: "Base USDC funded!",
+                  description: `Click Pay $${card.amountUsdc} USDC on Base & Unlock to finish.`,
+                  duration: 4500,
+                });
+              }}
+            />
+          </Box>
         )}
 
         {/* Action Footer */}
         {unlocked ? (
-          <Flex justify="space-between" align="center" gap={2}>
+          <Flex justify="space-between" align="center" gap={2} flexWrap="wrap">
             <Text fontSize="12.5px" fontWeight="600" color="#4ADE80">
               Payment verified on Base — skill unlocked.
             </Text>
@@ -320,37 +398,56 @@ export default function X402UnlockCard({ card, onUnlocked }: Props) {
                 href={`https://basescan.org/tx/${txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                size="xs"
-                h="28px"
-                px={2.5}
+                size="sm"
+                h="36px"
+                px={3}
                 rounded="8px"
                 bg="var(--bt-bg)"
                 color="var(--bt-ink)"
                 border="1px solid var(--bt-border-strong)"
                 fontFamily="mono"
-                rightIcon={<RiExternalLinkLine size={12} />}
+                fontSize="12px"
+                rightIcon={<RiExternalLinkLine size={13} />}
               >
                 BaseScan
               </Button>
             )}
           </Flex>
         ) : isConnected ? (
-          <Button
-            h="42px"
-            w="100%"
-            rounded="10px"
-            bg="var(--bt-accent)"
-            color="#FFFFFF"
-            fontWeight="600"
-            fontSize="14px"
-            isLoading={isPaying}
-            loadingText={stage || "Unlocking…"}
-            isDisabled={hasInsufficientUsdc}
-            onClick={handlePayAndUnlock}
-            _hover={{ bg: "var(--bt-accent-hover)" }}
-          >
-            Pay ${card.amountUsdc} USDC on Base &amp; Unlock
-          </Button>
+          <Stack spacing={1.5}>
+            <Button
+              h="44px"
+              w="100%"
+              rounded="10px"
+              bg="var(--bt-accent)"
+              color="#FFFFFF"
+              fontWeight="600"
+              fontSize="14px"
+              isLoading={isPaying}
+              loadingText={stage || "Unlocking…"}
+              isDisabled={hasInsufficientUsdc}
+              onClick={handlePayAndUnlock}
+              _hover={{ bg: "var(--bt-accent-hover)" }}
+            >
+              Pay ${card.amountUsdc} USDC on Base &amp; Unlock
+            </Button>
+            {!hasInsufficientUsdc && (
+              <Flex justify="center">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  h="36px"
+                  fontSize="11.5px"
+                  color="var(--bt-ink-muted)"
+                  leftIcon={<RiSwapLine size={13} />}
+                  _hover={{ color: "var(--bt-ink)", bg: "transparent" }}
+                  onClick={() => setShowSwap((v) => !v)}
+                >
+                  {showSwap ? "Hide token swap" : "Need Base USDC? Swap from another token"}
+                </Button>
+              </Flex>
+            )}
+          </Stack>
         ) : (
           <Flex justify="center" pt={0.5}>
             <ConnectWalletButton

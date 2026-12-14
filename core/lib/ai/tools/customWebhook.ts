@@ -1,3 +1,4 @@
+import { safePublicFetch as fetch } from "../safePublicFetch";
 import type { OwnerWebhookToolDef } from "../config";
 import { SITE_URL } from "@/core/utils/constants";
 import type { ToolExecutionResult } from "./types";

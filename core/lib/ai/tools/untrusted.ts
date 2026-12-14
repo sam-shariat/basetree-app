@@ -7,7 +7,7 @@
 
 export function wrapUntrustedData(source: string, content: string): string {
   const safeSource = source.replace(/[^a-zA-Z0-9._:/-]/g, "_").slice(0, 80);
-  const trimmed = content.slice(0, 12_000);
+  const trimmed = content.slice(0, 12_000).replace(/<(\/?untrusted_data)\b/gi, "&lt;$1");
   return `<untrusted_data source="${safeSource}">\n${trimmed}\n</untrusted_data>`;
 }
 

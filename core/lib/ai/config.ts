@@ -194,6 +194,16 @@ export function normalizeAiConfig(raw?: Partial<BasenameAiConfig> | null): Basen
 }
 
 export function isDefaultAiConfig(cfg: BasenameAiConfig): boolean {
+  const dd = cfg.dealDesk;
+  const isDefaultDealDesk =
+    !dd ||
+    (dd.enabled === DEFAULT_DEAL_DESK_CONFIG.enabled &&
+      !dd.minBudgetUsd &&
+      !dd.introFeeUsdc &&
+      !dd.qualifyingPrompt?.trim() &&
+      JSON.stringify(dd.categories || DEFAULT_DEAL_DESK_CONFIG.categories) ===
+        JSON.stringify(DEFAULT_DEAL_DESK_CONFIG.categories));
+
   return (
     cfg.enabled === true &&
     !cfg.agentName?.trim() &&
@@ -202,7 +212,7 @@ export function isDefaultAiConfig(cfg: BasenameAiConfig): boolean {
     (!cfg.starterPrompts || cfg.starterPrompts.length === 0) &&
     cfg.customSkills.length === 0 &&
     cfg.customTools.length === 0 &&
-    !cfg.dealDesk?.enabled &&
+    isDefaultDealDesk &&
     Object.entries(DEFAULT_ENABLED_TOOLS).every(
       ([k, v]) => (cfg.enabledTools as any)[k] === v
     )

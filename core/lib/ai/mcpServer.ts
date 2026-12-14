@@ -1,3 +1,5 @@
+import { wrapUntrustedData } from "./tools/untrusted.ts";
+import { knowledgeBlocks, listPublishedBlocks, readPublishedBlock } from "../blocks/knowledge.ts";
 import type {
   ResolvedProfileSnapshot,
   ToolDefinition,
@@ -54,6 +56,8 @@ const ALLOWED_BUILTIN_MCP_TOOLS = new Set<string>([
   "get_profile",
   "get_wallets",
   "list_skills",
+  "list_profile_blocks",
+  "read_profile_block",
   "query_recent_activity",
   "query_wallet_transactions",
   "query_wallet_balances",
@@ -64,6 +68,8 @@ const ALLOWED_BUILTIN_MCP_TOOLS = new Set<string>([
 ]);
 
 const STATIC_PROFILE_MCP_TOOLS: McpToolSchema[] = [
+  { name: "list_profile_blocks", description: "List published page content allowed for assistant use, including stable IDs and source citations.", inputSchema: { type: "object", properties: {} } },
+  { name: "read_profile_block", description: "Read one published content block by ID. Hidden or excluded content is unavailable; PDFs are link-only.", inputSchema: { type: "object", properties: { blockId: { type: "string", description: "Published block ID" } }, required: ["blockId"] } },
   {
     name: "get_profile",
     description:
@@ -153,7 +159,7 @@ function buildStaticProfilePayload(profile: ResolvedProfileSnapshot) {
         handle: formatSocialDisplayValue(val),
         url: buildSocialProfileUrl(key, val),
       })),
-    links: (profile.links || []).slice(0, 25).map((l) => ({
+    links: knowledgeBlocks(profile.links || []).slice(0, 25).map((l) => ({
       type: l.type,
       title: l.title,
       url: l.url || null,
@@ -283,6 +289,19 @@ export async function handleBasenameMcpRequest(
       };
     }
 
+    if (toolName === "list_profile_blocks" || toolName === "read_profile_block") {
+      try {
+        if (toolName === "read_profile_block" && deps.executeReadTool) {
+          const result = await deps.executeReadTool(toolName, args, profile);
+          return { status: 200, body: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: result.llmOutput }], isError: !result.ok } } };
+        }
+        const origin = process.env.NEXT_PUBLIC_SITE_URL || "https://basetree.app";
+        const data = toolName === "list_profile_blocks" ? listPublishedBlocks(profile.links, profile.domainName, origin) : await readPublishedBlock(profile.links, String(args.blockId || ""), profile.domainName, origin);
+        return { status: 200, body: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: wrapUntrustedData("published-page-content", JSON.stringify(data)) }], isError: false } } };
+      } catch {
+        return { status: 200, body: { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "This published content is unavailable to the assistant." }], isError: true } } };
+      }
+    }
     if (toolName === "get_profile") {
       return {
         status: 200,

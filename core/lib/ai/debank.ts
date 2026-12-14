@@ -1,3 +1,4 @@
+import { agentFetch as fetch, currentAgentSignal } from "./runtime";
 /**
  * Ported directly from Setova's `packages/ingest/src/clients/debank.ts`.
  *
@@ -157,7 +158,7 @@ async function loadHttp(): Promise<DebankHttp> {
       const { Impit } = await import("impit");
       const impit = new Impit({ browser: "chrome", timeout: TIMEOUT_MS });
       return (url: string, init: { method: string; headers: Record<string, string> }) =>
-        impit.fetch(url, { method: "GET", headers: init.headers });
+        impit.fetch(url, { method: "GET", headers: init.headers, signal: currentAgentSignal() });
     })();
   }
   try {

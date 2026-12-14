@@ -1,3 +1,4 @@
+import { trackStudioEvent } from "core/lib/studio/metrics";
 import { useAccount, useSignMessage } from "wagmi";
 import { studioAuthMessage, studioRequestDigest } from "core/lib/studio/auth";
 import React, { useEffect, useRef, useState } from "react";
@@ -31,21 +32,13 @@ import {
   RiTerminalBoxLine,
 } from "react-icons/ri";
 import { useAtom } from "jotai";
-import {
-  aiConfigAtom,
-  bioAtom,
-  linksArrayAtom,
-  linksAtom,
-  skillsAtom,
-  socialsArrayAtom,
-  subtitleAtom,
-  titleAtom,
-} from "core/atoms";
-import { getSocialTitle } from "core/utils/constants";
-import { setOrderInCustomLinks } from "core/utils";
 import ChatMarkdown from "components/Profile/ChatMarkdown";
 import type { WebCitation } from "core/lib/ai/tools/types";
-import type { StudioProposal } from "pages/api/ai/studio-assist";
+import { applyStudioProposal, draftRevision, proposalDiff } from "core/lib/studio/proposals";
+import type { StudioProposal } from "core/lib/studio/proposals";
+import type { DraftProfile } from "core/lib/studio/draft";
+import { useAtomValue } from "jotai";
+import { selectedBlockIdAtom, openStudioAssistantAtom } from "core/atoms";
 
 interface TraceItem {
   id: string;
@@ -67,33 +60,31 @@ interface CopilotMessage {
 
 interface Props {
   domainName: string;
-  draftProfile: Record<string, any>;
+  draftProfile: DraftProfile;
+  onApplyDraft: (profile: DraftProfile) => void;
+  mode?: "edit" | "test";
 }
 
 const STARTER_ACTIONS = [
   "Research my X, GitHub, and web presence and draft my full BaseTree profile",
   "Rewrite my bio & skills so they read sharper and more concrete",
   "Configure my public AI Agent persona, greeting, and starter prompts",
+  "Suggest a clearer order for my page content",
   "Check my multichain portfolio & recent on-chain activity",
 ];
 
-export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
+export default function StudioAiCopilot({ domainName, draftProfile, onApplyDraft, mode = "edit" }: Props) {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const { address } = useAccount();
   const { signMessageAsync } = useSignMessage();
   const toast = useToast();
-
-  const [, setTitle] = useAtom(titleAtom);
-  const [, setSubtitle] = useAtom(subtitleAtom);
-  const [, setBio] = useAtom(bioAtom);
-  const [, setSkills] = useAtom(skillsAtom);
-  const [socialsArray, setSocialsArray] = useAtom(socialsArrayAtom);
-  const [linksArray, setLinksArray] = useAtom(linksArrayAtom);
-  const [, setLinksState] = useAtom(linksAtom);
-  const [aiConfig, setAiConfig] = useAtom(aiConfigAtom);
+  const [selectedBlockId, setSelectedBlockId] = useAtom(selectedBlockIdAtom);
+  const [assistantRequested, setAssistantRequested] = useAtom(openStudioAssistantAtom);
+  useEffect(() => { if (assistantRequested && mode === "edit") { onOpen(); setAssistantRequested(false); } }, [assistantRequested, mode, onOpen, setAssistantRequested]);
 
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [input, setInput] = useState("");
+  const [importUrl, setImportUrl] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -112,75 +103,22 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
   }, [messages, isStreaming]);
 
   const applyProposal = (proposal: StudioProposal) => {
-    if (proposal.kind === "profile_fields") {
-      const p = proposal.payload || {};
-      if (typeof p.title === "string" && p.title.trim()) setTitle(p.title.trim());
-      if (typeof p.subtitle === "string" && p.subtitle.trim())
-        setSubtitle(p.subtitle.trim());
-      if (typeof p.bio === "string" && p.bio.trim()) setBio(p.bio.trim());
-      if (typeof p.skills === "string" && p.skills.trim())
-        setSkills(p.skills.trim());
-    } else if (proposal.kind === "socials_and_links") {
-      const p = proposal.payload || {};
-      if (p.socials && typeof p.socials === "object") {
-        const nextMap = new Map<string, string>();
-        for (const item of socialsArray) {
-          if (item.key && item.value) nextMap.set(item.key, item.value);
-        }
-        for (const [k, v] of Object.entries(p.socials)) {
-          if (k && typeof v === "string" && v.trim()) {
-            nextMap.set(k, v.trim());
-          }
-        }
-        setSocialsArray(
-          Array.from(nextMap.entries()).map(([key, value]) => ({ key, value }))
-        );
+    if (appliedIds.has(proposal.id)) return;
+    try {
+      const next = applyStudioProposal(draftProfile, proposal);
+      onApplyDraft(next);
+      trackStudioEvent("proposal_applied", { count: proposal.payload.operations?.length || 1 });
+      if (proposal.kind === "block_operations") {
+        const operation = proposal.payload.operations?.find((item: any) => item.type !== "remove");
+        const target = operation?.block?.id || operation?.newId || operation?.id;
+        if (next.links.some(block => block.id === target)) setSelectedBlockId(target);
       }
-      if (Array.isArray(p.links) && p.links.length > 0) {
-        const existingUrls = new Set(
-          linksArray.map((l) => (l.url || "").toLowerCase().trim())
-        );
-        const newLinks = p.links
-          .filter(
-            (l: any) =>
-              l &&
-              l.url &&
-              !existingUrls.has(String(l.url).toLowerCase().trim())
-          )
-          .map((l: any) => ({
-            type: l.type || "simple link",
-            title: String(l.title || l.url),
-            url: String(l.url),
-            image: "",
-            content: "",
-            styles: { size: "md" as const, icon: "RiLinksLine" },
-          }));
-        if (newLinks.length > 0) {
-          const ordered = setOrderInCustomLinks([...newLinks, ...linksArray]);
-          setLinksState(ordered);
-        }
-      }
-    } else if (proposal.kind === "ai_agent_setup") {
-      const p = proposal.payload || {};
-      setAiConfig({
-        ...aiConfig,
-        ...(p.agentName ? { agentName: String(p.agentName) } : {}),
-        ...(p.greeting ? { greeting: String(p.greeting) } : {}),
-        ...(p.instructions ? { instructions: String(p.instructions) } : {}),
-        ...(Array.isArray(p.starterPrompts) && p.starterPrompts.length > 0
-          ? { starterPrompts: p.starterPrompts.slice(0, 3) }
-          : {}),
-      });
+      onClose();
+      setAppliedIds(previous => new Set(previous).add(proposal.id));
+      toast({ status: "success", title: "Suggestion applied to your draft", description: "Review your page. Undo is available before publishing.", duration: 3000 });
+    } catch (error) {
+      toast({ status: "warning", title: "Suggestion needs refreshing", description: error instanceof Error ? error.message : "Your page changed.", duration: 5000 });
     }
-
-    setAppliedIds((prev) => new Set(prev).add(proposal.id));
-    toast({
-      status: "success",
-      title: "Applied to Studio draft",
-      description:
-        "Check the live preview, then click Publish when ready.",
-      duration: 3000,
-    });
   };
 
   const sendMessage = async (textOverride?: string) => {
@@ -215,17 +153,19 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
         name: domainName,
         draftProfile,
         messages: nextHistory.map(m => ({ role: m.role, content: m.content })),
+        context: { mode, selectedBlockId },
       };
       const unsigned = { address, timestamp: Date.now(), nonce: crypto.randomUUID() };
       setIsAuthorizing(true);
       const signature = await signMessageAsync({ message: studioAuthMessage(domainName, unsigned, studioRequestDigest(payload)) });
       setIsAuthorizing(false);
       if (controller.signal.aborted) return;
+      controller.signal.throwIfAborted();
       const res = await fetch("/api/ai/studio-assist", {
         signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, proof: { ...unsigned, signature } }),
+        body: JSON.stringify({ ...payload, selectedBlockId, proof: { ...unsigned, signature } }),
       });
 
       if (!res.ok || !res.body) {
@@ -235,6 +175,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
         );
       }
 
+      controller.signal.throwIfAborted();
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -327,6 +268,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        controller.signal.throwIfAborted();
         buffer += decoder.decode(value, { stream: true });
         const chunks = buffer.split("\n\n");
         buffer = chunks.pop() || "";
@@ -346,7 +288,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
           m.id === assistantId
             ? {
                 ...m,
-                content: err?.message || "Could not reach Studio AI Copilot.",
+                content: err?.name === "AbortError" ? "Response stopped. Your draft has been kept." : err?.message || "Could not reach the Studio assistant.",
                 isError: true,
               }
             : m
@@ -362,7 +304,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
     <>
       <Button
         size="sm"
-        h="36px"
+        h="44px"
         px={3.5}
         rounded="9px"
         bg="rgba(0, 82, 255, 0.14)"
@@ -374,7 +316,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
         _hover={{ bg: "rgba(0, 82, 255, 0.24)", borderColor: "var(--bt-accent)" }}
         onClick={onOpen}
       >
-        AI Builder
+        {mode === "test" ? "Test assistant" : "Ask assistant"}
       </Button>
 
       <Drawer isOpen={isOpen} placement="right" onClose={onClose} size="md">
@@ -395,11 +337,11 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                 <HStack spacing={2}>
                   <RiTerminalBoxLine size={16} color="#78A6FF" />
                   <Text fontFamily="heading" fontSize="16px" fontWeight="700">
-                    Studio AI Builder
+                    {mode === "test" ? "Test your draft assistant" : "Your page assistant"}
                   </Text>
                 </HStack>
                 <Text fontSize="12px" color="var(--bt-ink-muted)" fontWeight="400">
-                  Web search, on-chain lookup &amp; 1-click profile drafting for {domainName}
+                  {mode === "test" ? `Private draft test for ${domainName}` : `Research and content suggestions for ${domainName}`}
                 </Text>
               </Stack>
               {messages.length > 0 && (
@@ -427,16 +369,68 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                     border="1px solid var(--bt-border)"
                   >
                     <Text fontSize="13.5px" color="var(--bt-ink)" lineHeight={1.55}>
-                      Tell me your X handle, LinkedIn, GitHub, or website — I can
+                      {mode === "test" ? "Try a visitor’s question using your current draft and enabled read capabilities. This private test does not edit or publish your page." : <>Tell me your X handle, LinkedIn, GitHub, or website — I can
                       search the web, read your pages, inspect your on-chain
                       activity, and draft your profile, links, and AI Agent setup.
                       Nothing is written on-chain until you click{" "}
                       <Box as="span" fontWeight="600" color="#78A6FF">
                         Publish
                       </Box>
-                      .
+                      .</>}
                     </Text>
                   </Box>
+
+                  {mode === "edit" && (
+                    <Box
+                      p={3.5}
+                      rounded="12px"
+                      bg="var(--bt-surface)"
+                      border="1px solid var(--bt-border)"
+                    >
+                      <Stack spacing={2}>
+                        <Text
+                          fontFamily="mono"
+                          fontSize="11px"
+                          textTransform="uppercase"
+                          letterSpacing="0.08em"
+                          color="var(--bt-ink-muted)"
+                        >
+                          Draft from your website
+                        </Text>
+                        <Flex gap={2} direction={["column", "row"]}>
+                          <Input
+                            aria-label="Website URL to draft from"
+                            placeholder="https://yoursite.com"
+                            value={importUrl}
+                            onChange={(e) => setImportUrl(e.target.value)}
+                            h="44px"
+                            rounded="10px"
+                            bg="var(--bt-bg)"
+                            border="1px solid var(--bt-border)"
+                            fontSize="13px"
+                          />
+                          <Button
+                            h="44px"
+                            px={4}
+                            rounded="10px"
+                            bg="var(--bt-accent)"
+                            color="#FFFFFF"
+                            flexShrink={0}
+                            isDisabled={!/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(importUrl.trim()) || isStreaming}
+                            onClick={() => {
+                              const cleaned = importUrl.trim();
+                              setImportUrl("");
+                              void sendMessage(
+                                `Read ${cleaned} using read_profile_link and propose updates for my profile copy, socials, links, and AI agent setup grounded only in facts from that page.`
+                              );
+                            }}
+                          >
+                            Draft from URL
+                          </Button>
+                        </Flex>
+                      </Stack>
+                    </Box>
+                  )}
 
                   <Stack spacing={2}>
                     <Text
@@ -448,7 +442,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                     >
                       Quick Actions
                     </Text>
-                    {STARTER_ACTIONS.map((prompt) => (
+                    {(mode === "test" ? (draftProfile.aiConfig?.starterPrompts?.filter(Boolean).length ? draftProfile.aiConfig.starterPrompts.filter(Boolean) : ["What can you tell me about this person’s work?", "Which page content can you help me find?", "How can I get in touch?"]) : STARTER_ACTIONS).map((prompt: string) => (
                       <Button
                         key={prompt}
                         onClick={() => sendMessage(prompt)}
@@ -565,11 +559,11 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                                         ? "Profile Draft"
                                         : prop.kind === "socials_and_links"
                                         ? "Socials & Links Draft"
-                                        : "AI Agent Draft"}
+                                        : prop.kind === "block_operations" ? "Page content suggestion" : "Assistant suggestion"}
                                     </Badge>
                                     <Button
                                       size="xs"
-                                      h="28px"
+                                      h="44px"
                                       px={3}
                                       rounded="8px"
                                       bg={isApplied ? "rgba(34,197,94,0.16)" : "var(--bt-accent)"}
@@ -582,6 +576,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                                           ? "rgba(34,197,94,0.2)"
                                           : "var(--bt-accent-hover)",
                                       }}
+                                      isDisabled={isApplied || prop.baseRevision !== draftRevision(draftProfile)}
                                       onClick={() => applyProposal(prop)}
                                     >
                                       {isApplied ? "Applied" : "Apply to Draft"}
@@ -592,76 +587,9 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                                     {prop.summary}
                                   </Text>
 
-                                  {prop.kind === "profile_fields" && (
-                                    <Stack spacing={1.5} fontSize="12.5px">
-                                      {prop.payload.title && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Title: </Box>
-                                          {prop.payload.title}
-                                        </Text>
-                                      )}
-                                      {prop.payload.subtitle && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Subtitle: </Box>
-                                          {prop.payload.subtitle}
-                                        </Text>
-                                      )}
-                                      {prop.payload.bio && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Bio: </Box>
-                                          {prop.payload.bio}
-                                        </Text>
-                                      )}
-                                      {prop.payload.skills && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Skills: </Box>
-                                          {prop.payload.skills}
-                                        </Text>
-                                      )}
-                                    </Stack>
-                                  )}
-
-                                  {prop.kind === "socials_and_links" && (
-                                    <Stack spacing={1.5} fontSize="12px">
-                                      {prop.payload.socials &&
-                                        Object.entries(prop.payload.socials).map(
-                                          ([k, v]) => (
-                                            <Text key={k} fontFamily="mono">
-                                              {getSocialTitle(k) || k}: {String(v)}
-                                            </Text>
-                                          )
-                                        )}
-                                      {Array.isArray(prop.payload.links) &&
-                                        prop.payload.links.map((l: any, i: number) => (
-                                          <Text key={i}>
-                                            Link: <strong>{l.title}</strong> → {l.url}
-                                          </Text>
-                                        ))}
-                                    </Stack>
-                                  )}
-
-                                  {prop.kind === "ai_agent_setup" && (
-                                    <Stack spacing={1.5} fontSize="12.5px">
-                                      {prop.payload.agentName && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Name: </Box>
-                                          {prop.payload.agentName}
-                                        </Text>
-                                      )}
-                                      {prop.payload.greeting && (
-                                        <Text>
-                                          <Box as="span" color="var(--bt-ink-muted)">Greeting: </Box>
-                                          {prop.payload.greeting}
-                                        </Text>
-                                      )}
-                                      {prop.payload.instructions && (
-                                        <Text noOfLines={4}>
-                                          <Box as="span" color="var(--bt-ink-muted)">Instructions: </Box>
-                                          {prop.payload.instructions}
-                                        </Text>
-                                      )}
-                                    </Stack>
-                                  )}
+                                  {!isApplied && prop.baseRevision !== draftRevision(draftProfile) && <Text role="status" fontSize="12px" color="var(--bt-ink-muted)">Your page changed. Ask for a refreshed suggestion.</Text>}
+                                  {!isApplied && prop.baseRevision === draftRevision(draftProfile) && <Stack spacing={1} fontSize="13px">{(() => { try { return proposalDiff(draftProfile, prop).map((change, index) => <Text key={index}>{change}</Text>); } catch { return <Text>Invalid suggestion. Ask the assistant to try again.</Text>; } })()}</Stack>}
+                                  {!isApplied && <Flex mt={3} gap={2} wrap="wrap"><Button h="44px" size="sm" variant="ghost" onClick={() => setMessages(previous => previous.map(message => ({ ...message, proposals: message.proposals?.filter(item => item.id !== prop.id) })))}>Dismiss</Button>{prop.baseRevision !== draftRevision(draftProfile) && <Button h="44px" size="sm" variant="outline" isDisabled={isStreaming} onClick={() => sendMessage(`Refresh this suggestion against my current page: ${prop.summary}`)}>Refresh suggestion</Button>}</Flex>}
                                 </Box>
                               );
                             })}
@@ -698,7 +626,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     size="xs"
-                                    h="24px"
+                                    h="44px"
                                     px={2}
                                     rounded="full"
                                     bg="var(--bt-surface)"
@@ -723,6 +651,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
             </Box>
 
             {isAuthorizing && <Text px={4} py={2} fontSize="13px" role="status">Confirm the Studio request in your wallet. This does not publish or transfer funds.</Text>}
+            {isStreaming && !isAuthorizing && <Button mx={4} mb={2} h="44px" variant="outline" onClick={() => activeRequest.current?.abort()}>Stop response</Button>}
             {/* Bottom composer */}
             <Flex
               p={3.5}
@@ -741,7 +670,7 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
                   }
                 }}
                 placeholder="e.g. Pull my info from x.com/handle & LinkedIn…"
-                h="42px"
+                h="44px"
                 rounded="10px"
                 bg="var(--bt-bg)"
                 border="1px solid var(--bt-border)"
@@ -752,8 +681,8 @@ export default function StudioAiCopilot({ domainName, draftProfile }: Props) {
               />
               <IconButton
                 aria-label="Send to Studio AI"
-                h="42px"
-                w="42px"
+                h="44px"
+                w="44px"
                 rounded="10px"
                 bg="var(--bt-accent)"
                 color="#FFFFFF"

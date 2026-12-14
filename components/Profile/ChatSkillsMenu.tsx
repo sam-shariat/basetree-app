@@ -10,6 +10,7 @@ import {
   Text,
 } from "@chakra-ui/react";
 import { RiCloseLine } from "react-icons/ri";
+import { TokenLogo } from "components/TokenLogo";
 import {
   ChatSkillCategory,
   ChatSkillItem,
@@ -115,17 +116,19 @@ export default function ChatSkillsMenu({
             </Badge>
           </HStack>
           <Button
-            size="xs"
+            size="sm"
             variant="ghost"
-            minW="24px"
-            h="24px"
+            minW="36px"
+            w="36px"
+            h="36px"
             p={0}
+            rounded="8px"
             color="var(--bt-ink-muted)"
             _hover={{ color: "var(--bt-ink)", bg: "var(--bt-surface-2)" }}
             onClick={onClose}
             aria-label="Close skills menu"
           >
-            <RiCloseLine size={16} />
+            <RiCloseLine size={18} />
           </Button>
         </Flex>
 
@@ -133,31 +136,32 @@ export default function ChatSkillsMenu({
           <>
             <Input
               size="sm"
-              h="32px"
+              h="36px"
               rounded="8px"
               bg="var(--bt-bg)"
               border="1px solid var(--bt-border)"
               color="var(--bt-ink)"
               fontFamily="mono"
-              fontSize="12px"
+              fontSize="12.5px"
               placeholder="Filter skills or /command…"
               value={search}
               _focus={{ borderColor: "var(--bt-accent)", boxShadow: "none" }}
               onChange={(e) => setSearch(e.currentTarget.value)}
             />
-            <HStack spacing={1} mt={2} overflowX="auto">
+            <HStack spacing={1.5} mt={2} overflowX="auto">
               {visibleTabs.map((tab) => {
                 const active = category === tab.id;
                 return (
                   <Button
                     key={tab.id}
-                    size="xs"
-                    h="24px"
-                    px={2}
-                    rounded="6px"
-                    fontSize="11px"
+                    size="sm"
+                    h="36px"
+                    px={3}
+                    rounded="8px"
+                    fontSize="12px"
+                    flexShrink={0}
                     fontWeight={active ? "600" : "500"}
-                    bg={active ? "rgba(0, 82, 255, 0.16)" : "transparent"}
+                    bg={active ? "rgba(0, 82, 255, 0.18)" : "transparent"}
                     color={active ? "#FFFFFF" : "var(--bt-ink-muted)"}
                     border="1px solid"
                     borderColor={active ? "var(--bt-accent)" : "transparent"}
@@ -219,16 +223,20 @@ export default function ChatSkillsMenu({
                 <HStack spacing={1.5} flexShrink={0}>
                   {item.x402Enabled && item.priceUsdc && (
                     <Badge
-                      px={1.5}
-                      py={0}
+                      display="inline-flex"
+                      alignItems="center"
+                      gap="4px"
+                      px={2}
+                      py={0.5}
                       rounded="md"
-                      bg="rgba(34, 197, 94, 0.14)"
+                      bg="rgba(34, 197, 94, 0.16)"
                       color="#4ADE80"
                       fontFamily="mono"
-                      fontSize="9.5px"
+                      fontSize="10px"
                       textTransform="none"
                     >
-                      402 · ${item.priceUsdc} USDC
+                      <TokenLogo sym="USDC" size={11} chainId={8453} />
+                      x402 · ${item.priceUsdc} USDC
                     </Badge>
                   )}
                   {item.isCustom && (

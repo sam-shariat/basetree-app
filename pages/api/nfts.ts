@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { filterLegitimateNfts } from "@/core/lib/nfts/spamFilter";
 
 const ALCHEMY_HOSTS: Record<string, string> = {
   base: "base-mainnet.g.alchemy.com",
@@ -60,19 +61,22 @@ export default async function handler(
     return res.status(400).json({ nfts: [], error: "Invalid EVM address" });
   }
 
+  const includeSpam = req.query.includeSpam === "1";
+
   const url =
     mode === "collection"
-      ? `https://${host}/nft/v3/${alchemyKey}/getNFTsForContract?contractAddress=${address}&withMetadata=true&limit=40`
-      : `https://${host}/nft/v3/${alchemyKey}/getNFTsForOwner?owner=${address}&withMetadata=true&pageSize=40`;
+      ? `https://${host}/nft/v3/${alchemyKey}/getNFTsForContract?contractAddress=${address}&withMetadata=true&limit=60`
+      : `https://${host}/nft/v3/${alchemyKey}/getNFTsForOwner?owner=${address}&withMetadata=true&pageSize=60`;
 
   try {
     const upstream = await fetch(url, {
       headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
     });
     if (!upstream.ok) {
       return res
         .status(upstream.status)
-        .json({ nfts: [], error: `Alchemy error (${upstream.status})` });
+        .json({ nfts: [], error: `NFT service returned HTTP ${upstream.status}` });
     }
     const body = await upstream.json();
     const rawList = Array.isArray(body?.ownedNfts)
@@ -81,7 +85,11 @@ export default async function handler(
       ? body.nfts
       : [];
 
-    const nfts = rawList
+    const filtered = includeSpam
+      ? { items: rawList, filteredSpamCount: 0 }
+      : filterLegitimateNfts(rawList);
+
+    const nfts = filtered.items
       .map((item: any) => normalizeNft(item, chainParam))
       .filter((item: any) => Boolean(item.display_image_url || item.image_url));
 
@@ -89,7 +97,7 @@ export default async function handler(
       "Cache-Control",
       "public, s-maxage=120, stale-while-revalidate=300"
     );
-    return res.status(200).json({ nfts });
+    return res.status(200).json({ nfts, filteredSpamCount: filtered.filteredSpamCount });
   } catch (err: any) {
     return res
       .status(502)

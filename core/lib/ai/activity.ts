@@ -1,3 +1,9 @@
+import { currentAgentSignal } from "./runtime";
+import { safePublicFetch as fetch } from "./safePublicFetch";
+import { activityDays, activityTime, recentItems, selectRecentOrLatestPosts } from "./activityPolicy";
+import { alchemyTransfers } from "./activityAlchemy";
+import { explorerRows, farcasterPosts } from "./activityProviderPolicy";
+import { fetchVerifiedXTimeline } from "./activityX";
 import * as cheerio from "cheerio";
 import { formatUnits, isAddress } from "viem";
 import { PAYMENT_CHAINS } from "@/core/lib/payments";
@@ -60,12 +66,12 @@ export async function fetchChainTransactions(
     )}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
     const data = await res.json();
-    return Array.isArray(data?.result) ? data.result : [];
+    return explorerRows(res.ok, data);
   };
 
   const [nativeTxs, tokenTxs] = await Promise.all([
-    kind === "erc20" ? Promise.resolve([]) : fetchList("txlist").catch(() => []),
-    kind === "native" ? Promise.resolve([]) : fetchList("tokentx").catch(() => []),
+    kind === "erc20" ? Promise.resolve([]) : fetchList("txlist"),
+    kind === "native" ? Promise.resolve([]) : fetchList("tokentx"),
   ]);
 
   const lowerAddr = address.toLowerCase();
@@ -144,34 +150,35 @@ export async function fetchMultichainTransactions(
   address: string,
   perChainLimit = 5,
   totalLimit = 12
-): Promise<{ items: TxCardItem[]; chainsScanned: string[] }> {
+): Promise<{ items: TxCardItem[]; chainsScanned: string[]; chainsUnavailable: string[] }> {
   const apiKey =
     process.env.BASESCAN_API_KEY ||
     process.env.ETHERSCAN_API_KEY ||
     process.env.NEXT_PUBLIC_BASESCAN_API_KEY ||
     process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ||
     "";
-  if (!apiKey || !isAddress(address)) {
-    return { items: [], chainsScanned: [] };
-  }
+  if (!isAddress(address)) return { items: [], chainsScanned: [], chainsUnavailable: [] };
 
+  const alchemyKey = process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_API || "";
   const results = await Promise.allSettled(
     MULTICHAIN_EXPLORERS.map((c) =>
-      fetchChainTransactions(address, c.key, "all", perChainLimit, apiKey)
+      (apiKey ? fetchChainTransactions(address, c.key, "all", perChainLimit, apiKey) : Promise.reject(new Error("Explorer key unavailable."))).catch(() => alchemyTransfers(address, c, alchemyKey, perChainLimit, (input, init) => fetch(String(input), init, 1_000_000)))
     )
   );
 
   const all: TxCardItem[] = [];
   const chainsScanned: string[] = [];
+  const chainsUnavailable: string[] = [];
   results.forEach((r, idx) => {
-    chainsScanned.push(MULTICHAIN_EXPLORERS[idx].name);
+    if (r.status === "fulfilled") chainsScanned.push(MULTICHAIN_EXPLORERS[idx].name);
+    else chainsUnavailable.push(MULTICHAIN_EXPLORERS[idx].name);
     if (r.status === "fulfilled" && r.value.length > 0) {
       all.push(...r.value);
     }
   });
 
   all.sort((a, b) => b.timestamp - a.timestamp);
-  return { items: all.slice(0, totalLimit), chainsScanned };
+  return { items: all.slice(0, totalLimit), chainsScanned, chainsUnavailable };
 }
 
 export async function fetchGithubRecentActivity(
@@ -193,23 +200,24 @@ export async function fetchGithubRecentActivity(
       `https://api.github.com/users/${encodeURIComponent(
         handle
       )}/events/public?per_page=10`,
-      { headers, signal: AbortSignal.timeout(7000) }
-    ).then((r) => (r.ok ? r.json() : [])),
+      { headers, redirect: "error", signal: AbortSignal.timeout(7000) }
+    ).then((r) => { if (!r.ok) throw new Error("GitHub unavailable."); return r.json(); }),
     fetch(
       `https://api.github.com/users/${encodeURIComponent(
         handle
       )}/repos?sort=pushed&per_page=5`,
-      { headers, signal: AbortSignal.timeout(7000) }
-    ).then((r) => (r.ok ? r.json() : [])),
+      { headers, redirect: "error", signal: AbortSignal.timeout(7000) }
+    ).then((r) => { if (!r.ok) throw new Error("GitHub unavailable."); return r.json(); }),
   ]);
 
+  if (eventsRes.status === "rejected" && reposRes.status === "rejected") throw new Error("GitHub unavailable.");
   const items: GithubEventCardItem[] = [];
 
   if (eventsRes.status === "fulfilled" && Array.isArray(eventsRes.value)) {
     for (const ev of eventsRes.value.slice(0, 8)) {
       const repoName = ev?.repo?.name || "";
       const repoUrl = repoName ? `https://github.com/${repoName}` : `https://github.com/${handle}`;
-      const date = ev?.created_at ? String(ev.created_at).slice(0, 10) : undefined;
+      const date = ev?.created_at ? String(ev.created_at) : undefined;
       let summary = String(ev?.type || "Event").replace(/Event$/, "");
 
       if (ev.type === "PushEvent") {
@@ -262,7 +270,7 @@ export async function fetchGithubRecentActivity(
         summary: repo.description
           ? `${String(repo.description).slice(0, 100)} (${repo.stargazers_count || 0} stars)`
           : `Updated repo (${repo.language || "code"}, ${repo.stargazers_count || 0} stars)`,
-        date: repo.pushed_at ? String(repo.pushed_at).slice(0, 10) : undefined,
+        date: repo.pushed_at ? String(repo.pushed_at) : undefined,
         url: repo.html_url || `https://github.com/${repo.full_name}`,
       });
     }
@@ -271,157 +279,28 @@ export async function fetchGithubRecentActivity(
   return { handle, events: items };
 }
 
-async function fetchXRecentPosts(handle: string): Promise<SocialPostCardItem[]> {
-  if (!handle) return [];
-
-  // Tier 1: Official X Bearer API if configured
-  const bearer = process.env.X_BEARER_TOKEN?.trim();
-  if (bearer) {
-    try {
-      const userRes = await fetch(
-        `https://api.x.com/2/users/by/username/${encodeURIComponent(handle)}`,
-        {
-          headers: { Authorization: `Bearer ${bearer}` },
-          signal: AbortSignal.timeout(6000),
-        }
-      );
-      if (userRes.ok) {
-        const userData = await userRes.json();
-        const userId = userData?.data?.id;
-        if (userId) {
-          const tweetsRes = await fetch(
-            `https://api.x.com/2/users/${userId}/tweets?max_results=10&tweet.fields=created_at,public_metrics&exclude=retweets`,
-            {
-              headers: { Authorization: `Bearer ${bearer}` },
-              signal: AbortSignal.timeout(6000),
-            }
-          );
-          if (tweetsRes.ok) {
-            const tweetsData = await tweetsRes.json();
-            const list: any[] = tweetsData?.data || [];
-            if (list.length > 0) {
-              return list.slice(0, 10).map((t) => ({
-                platform: "x" as const,
-                author: `@${handle}`,
-                text: String(t.text || "").slice(0, 260),
-                date: t.created_at ? String(t.created_at).slice(0, 10) : undefined,
-                url: `https://x.com/${handle}/status/${t.id}`,
-                likes: t.public_metrics?.like_count,
-                reposts: t.public_metrics?.retweet_count,
-              }));
-            }
-          }
-        }
-      }
-    } catch {
-      // fall through to Tier 2/3
-    }
-  }
-
-  // Tier 2: X public syndication timeline via impit Chrome TLS impersonation
-  try {
-    const { Impit } = await import("impit");
-    const impit = new Impit({ browser: "chrome", timeout: 8000 });
-    const res = await impit.fetch(
-      `https://syndication.twitter.com/srv/timeline-profile/screen-name/${encodeURIComponent(
-        handle
-      )}`,
-      {
-        headers: {
-          Accept: "text/html,application/xhtml+xml",
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-      }
-    );
-    if (res.status === 200) {
-      const html = await res.text();
-      const $ = cheerio.load(html);
-      const nextDataRaw = $("#__NEXT_DATA__").html();
-      if (nextDataRaw) {
-        const parsed = JSON.parse(nextDataRaw);
-        const entries: any[] =
-          parsed?.props?.pageProps?.timeline?.entries || [];
-        const tweets: SocialPostCardItem[] = [];
-        for (const entry of entries) {
-          const t = entry?.content?.tweet;
-          if (!t?.full_text && !t?.text) continue;
-          const id = t.id_str || t.conversation_id_str || "";
-          const rawDate = t.created_at ? new Date(t.created_at) : null;
-          tweets.push({
-            platform: "x",
-            author: `@${handle}`,
-            text: String(t.full_text || t.text || "").slice(0, 260),
-            date:
-              rawDate && !Number.isNaN(rawDate.getTime())
-                ? rawDate.toISOString().slice(0, 10)
-                : undefined,
-            url: id
-              ? `https://x.com/${handle}/status/${id}`
-              : `https://x.com/${handle}`,
-            likes: typeof t.favorite_count === "number" ? t.favorite_count : undefined,
-            reposts: typeof t.retweet_count === "number" ? t.retweet_count : undefined,
-          });
-          if (tweets.length >= 10) break;
-        }
-        if (tweets.length > 0) return tweets;
-      }
-    }
-  } catch {
-    // fall through to Tier 3
-  }
-
-  // Tier 3: DuckDuckGo live indexed posts for site:x.com/{handle}
-  try {
-    const { Impit } = await import("impit");
-    const impit = new Impit({ browser: "chrome", timeout: 8000 });
-    const q = `site:x.com/${handle}/status OR site:twitter.com/${handle}/status`;
-    const res = await impit.fetch(
-      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
-      { headers: { "Accept-Language": "en-US,en;q=0.9" } }
-    );
-    if (res.status === 200) {
-      const html = await res.text();
-      const $ = cheerio.load(html);
-      const posts: SocialPostCardItem[] = [];
-      $(".result").each((_, el) => {
-        if (posts.length >= 10) return;
-        const rawHref = $(el).find(".result__a").attr("href") || "";
-        let url = rawHref;
-        try {
-          if (rawHref.includes("uddg=")) {
-            const full = rawHref.startsWith("//") ? `https:${rawHref}` : rawHref;
-            url = new URL(full).searchParams.get("uddg") || rawHref;
-          }
-        } catch {
-          // ignore
-        }
-        const snippet = $(el)
-          .find(".result__snippet")
-          .text()
-          .replace(/\s+/g, " ")
-          .trim();
-        if (snippet && /^https?:\/\//i.test(url)) {
-          posts.push({
-            platform: "x",
-            author: `@${handle}`,
-            text: snippet.slice(0, 240),
-            url,
-          });
-        }
-      });
-      if (posts.length > 0) return posts;
-    }
-  } catch {
-    // ignore
-  }
-
-  return [];
+async function fetchXRecentPosts(handle: string, days = 30, now = Date.now()): Promise<SocialPostCardItem[]> {
+  return fetchVerifiedXTimeline(handle, days, { now });
 }
 
 async function fetchFarcasterRecentCasts(
   handle: string
 ): Promise<SocialPostCardItem[]> {
-  if (!handle) return [];
+  if (!/^[a-zA-Z0-9_.-]{1,64}$/.test(handle)) throw new Error("Invalid Farcaster handle.");
+  if (process.env.NEYNAR_API_KEY) {
+    const headers = { 'x-api-key': process.env.NEYNAR_API_KEY };
+    try {
+      const user = await fetch(`https://api.neynar.com/v2/farcaster/user/by_username/?username=${encodeURIComponent(handle)}`, { headers, redirect: "error" });
+      if (!user.ok) throw new Error('Farcaster unavailable.');
+      const fid = (await user.json())?.user?.fid;
+      if (!Number.isInteger(fid) || fid <= 0) throw new Error('Farcaster unavailable.');
+      const response = await fetch(`https://api.neynar.com/v2/farcaster/feed/user/casts/?fid=${fid}&limit=25`, { headers, redirect: "error" });
+      if (!response.ok) throw new Error('Farcaster unavailable.');
+      const data = await response.json();
+      if (!Array.isArray(data?.casts)) throw new Error('Farcaster unavailable.');
+      return farcasterPosts(data.casts, fid, handle);
+    } catch { /* Public endpoint remains an optional fallback. */ }
+  }
   try {
     const { Impit } = await import("impit");
     const impit = new Impit({ browser: "chrome", timeout: 7000 });
@@ -429,39 +308,24 @@ async function fetchFarcasterRecentCasts(
       `https://client.warpcast.com/v2/user-by-username?username=${encodeURIComponent(
         handle
       )}`,
-      { headers: { Accept: "application/json" } }
+      { signal: currentAgentSignal(), headers: { Accept: "application/json" } }
     );
-    if (userRes.status !== 200) return [];
+    if (userRes.status !== 200) throw new Error("Farcaster unavailable.");
     const userJson = await userRes.json();
     const fid = userJson?.result?.user?.fid;
-    if (!fid) return [];
+    if (!fid) throw new Error("Farcaster unavailable.");
 
     const castsRes = await impit.fetch(
       `https://client.warpcast.com/v2/casts?fid=${fid}&limit=10`,
-      { headers: { Accept: "application/json" } }
+      { signal: currentAgentSignal(), headers: { Accept: "application/json" } }
     );
-    if (castsRes.status !== 200) return [];
+    if (castsRes.status !== 200) throw new Error("Farcaster unavailable.");
     const castsJson = await castsRes.json();
-    const casts: any[] = castsJson?.result?.casts || [];
+    const casts: unknown = castsJson?.result?.casts;
 
-    return casts
-      .filter((c) => c && c.text)
-      .slice(0, 10)
-      .map((c) => ({
-        platform: "farcaster" as const,
-        author: `@${handle}`,
-        text: String(c.text).slice(0, 260),
-        date: c.timestamp
-          ? new Date(Number(c.timestamp)).toISOString().slice(0, 10)
-          : undefined,
-        url: c.hash
-          ? `https://warpcast.com/${handle}/${String(c.hash).slice(0, 10)}`
-          : `https://warpcast.com/${handle}`,
-        likes: c.reactions?.count,
-        reposts: c.recasts?.count,
-      }));
+    return farcasterPosts(casts, Number(fid), handle);
   } catch {
-    return [];
+    throw new Error("Farcaster unavailable.");
   }
 }
 
@@ -469,6 +333,8 @@ export async function runQueryRecentActivity(
   args: Record<string, any>,
   profile: ResolvedProfileSnapshot
 ): Promise<ToolExecutionResult> {
+  const now = Date.now();
+  const days = activityDays(args.days);
   const address =
     typeof args.address === "string" && isAddress(args.address.trim())
       ? args.address.trim()
@@ -490,29 +356,55 @@ export async function runQueryRecentActivity(
     await Promise.allSettled([
       address
         ? fetchMultichainTransactions(address, 5, 12)
-        : Promise.resolve({ items: [], chainsScanned: [] }),
+        : Promise.resolve({ items: [], chainsScanned: [], chainsUnavailable: [] }),
       githubHandle
         ? fetchGithubRecentActivity(githubHandle)
         : Promise.resolve({ handle: "", events: [] }),
-      xHandle ? fetchXRecentPosts(xHandle) : Promise.resolve([]),
+      xHandle ? fetchXRecentPosts(xHandle, days, now) : Promise.resolve([]),
       farcasterHandle ? fetchFarcasterRecentCasts(farcasterHandle) : Promise.resolve([]),
     ]);
 
   const onchain =
-    txResult.status === "fulfilled" ? txResult.value.items : [];
+    txResult.status === "fulfilled" ? recentItems(txResult.value.items, tx => tx.timestamp, now, days, tx => `${tx.chainName}:${tx.hash}:${tx.asset}`) : [];
   const chainsScanned =
     txResult.status === "fulfilled" ? txResult.value.chainsScanned : [];
   const github =
-    ghResult.status === "fulfilled" ? ghResult.value.events : [];
+    ghResult.status === "fulfilled" ? recentItems(ghResult.value.events, ev => ev.date, now, days, ev => `${ev.url}:${ev.date}:${ev.summary}`) : [];
   const xPosts = xPostsResult.status === "fulfilled" ? xPostsResult.value : [];
   const fcPosts =
     fcPostsResult.status === "fulfilled" ? fcPostsResult.value : [];
 
-  // Prefer X posts up to 10; include Farcaster casts when no X or alongside X
-  const social: SocialPostCardItem[] =
-    xPosts.length > 0
-      ? [...xPosts.slice(0, 8), ...fcPosts.slice(0, 4)]
-      : fcPosts.slice(0, 10);
+  const xSelected = selectRecentOrLatestPosts(xPosts, (post) => post.date, now, days, 10, (post) => post.url);
+  const fcSelected = selectRecentOrLatestPosts(fcPosts, (post) => post.date, now, days, 10, (post) => post.url);
+  const socialFallbackSources: string[] = [];
+  if (xSelected.usedLatestFallback) socialFallbackSources.push("X");
+  if (fcSelected.usedLatestFallback) socialFallbackSources.push("Farcaster");
+  const socialFallback = socialFallbackSources.length > 0;
+
+  const seenSocialUrls = new Set<string>();
+  const social = [...xSelected.items, ...fcSelected.items]
+    .sort((a, b) => activityTime(b.date) - activityTime(a.date))
+    .filter((post) => {
+      if (seenSocialUrls.has(post.url)) return false;
+      seenSocialUrls.add(post.url);
+      return true;
+    })
+    .slice(0, 20);
+  const coverage = [
+    { source: 'On-chain', configured: Boolean(address), available: txResult.status === 'fulfilled' && txResult.value.chainsScanned.length > 0, count: onchain.length },
+    { source: 'X', configured: Boolean(xHandle), available: xPostsResult.status === 'fulfilled', count: social.filter(p => p.platform === 'x').length },
+    { source: 'Farcaster', configured: Boolean(farcasterHandle), available: fcPostsResult.status === 'fulfilled', count: social.filter(p => p.platform === 'farcaster').length },
+    { source: 'GitHub', configured: Boolean(githubHandle), available: ghResult.status === 'fulfilled', count: github.length },
+  ].map(item => ({ source: item.source, status: !item.configured ? 'not_connected' as const : !item.available ? 'unavailable' as const : item.count ? 'recent' as const : 'none' as const }));
+  const chainsUnavailable = txResult.status === 'fulfilled' ? txResult.value.chainsUnavailable : MULTICHAIN_EXPLORERS.map(c => c.name);
+  const freshness = {
+    days,
+    checkedAt: new Date(now).toISOString(),
+    address: address || undefined,
+    coverage,
+    chainsUnavailable,
+    ...(socialFallback ? { socialFallback: true, socialFallbackSources } : {}),
+  };
 
   const parts: string[] = [];
   if (onchain.length > 0) parts.push(`${onchain.length} multichain txs`);
@@ -521,7 +413,7 @@ export async function runQueryRecentActivity(
   const traceSummary =
     parts.length > 0
       ? `Activity scan: ${parts.join(" · ")}`
-      : `Scanned ${chainsScanned.length || 5} chains, GitHub & socials`;
+      : `Checked available sources for the past ${days} days`;
 
   return {
     ok: true,
@@ -530,6 +422,10 @@ export async function runQueryRecentActivity(
       `recent_activity:${profile.domainName}`,
       JSON.stringify({
         domain: profile.domainName,
+        freshness,
+        interpretation: socialFallback
+          ? `On-chain and GitHub show dated items from the past ${days} days. For social feeds with no posts in the past ${days} days (${socialFallbackSources.join(", ")}), up to the last 10 verified posts regardless of age are included—always state their actual post dates instead of calling them recent. Empty or unavailable sources do not prove inactivity.`
+          : "Only dated items within the window are included. Empty or unavailable sources do not prove inactivity; coverage is limited to returned public results. Some chain feeds cover only value transfers, not zero-value contract calls. Never imply complete history.",
         address: address || null,
         handles: {
           x: xHandle || null,
@@ -566,6 +462,7 @@ export async function runQueryRecentActivity(
     ),
     card: {
       kind: "activity",
+      freshness,
       domain: profile.domainName,
       xHandle: xHandle || undefined,
       farcasterHandle: farcasterHandle || undefined,

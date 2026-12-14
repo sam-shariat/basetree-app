@@ -1,3 +1,4 @@
+import { knowledgeBlocks } from "../blocks/knowledge.ts";
 import type { ResolvedProfileSnapshot } from "./tools/types.ts";
 import { buildSkillsForProfile } from "./skills/catalog.ts";
 import { buildSocialProfileUrl, formatSocialDisplayValue } from "../socials.ts";
@@ -191,7 +192,7 @@ export function buildBasenameAgentCard(
       ownerAddress: profile.registryOwner,
       wallets,
       socials,
-      linksCount: Array.isArray(profile.links) ? profile.links.length : 0,
+      linksCount: Array.isArray(profile.links) ? knowledgeBlocks(profile.links).length : 0,
     },
     defaultInputModes: ["text/plain", "application/json"],
     defaultOutputModes: ["text/markdown", "application/json"],

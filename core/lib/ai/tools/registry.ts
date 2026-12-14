@@ -1,3 +1,4 @@
+import { runBlockKnowledge } from "../blockKnowledge";
 import type { BasenameAiConfig } from "../config";
 import {
   runCheckBasenameAvailability,
@@ -25,6 +26,8 @@ import {
 } from "./types";
 
 const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
+  list_profile_blocks: { name: "list_profile_blocks", authority: "read", description: "List the published page content this assistant may use. Returns stable IDs and source citations.", parameters: { type: "object", properties: {} } },
+  read_profile_block: { name: "read_profile_block", authority: "read", description: "Read a published page content block by exact ID and cite it. Hidden/excluded content is unavailable. PDFs are link-only; do not claim to have read a PDF.", parameters: { type: "object", properties: { blockId: { type: "string", description: "Block ID from list_profile_blocks" } }, required: ["blockId"] } },
   query_wallet_transactions: {
     name: "query_wallet_transactions",
     authority: BUILTIN_TOOL_AUTHORITY.query_wallet_transactions,
@@ -58,10 +61,11 @@ const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
     name: "query_recent_activity",
     authority: BUILTIN_TOOL_AUTHORITY.query_recent_activity,
     description:
-      "Comprehensive 'What has this builder been doing?' scan: fetches their last 10 X (Twitter) posts and/or Farcaster casts, recent GitHub commits & repos, AND recent multichain EVM transactions across Base, Ethereum, Arbitrum, Optimism, and Polygon in parallel. Renders a 3-tab Activity Digest card in chat.",
+      "Check date-verified public activity in the past 30 days (or days: 1–90), newest first: X, Farcaster, GitHub and supported EVM explorers. Reports unavailable sources and incomplete chain coverage. Empty results do not prove inactivity. Renders an Activity Digest card.",
     parameters: {
       type: "object",
       properties: {
+        days: { type: "number", description: "Lookback window in days; default 30." },
         address: {
           type: "string",
           description: "Optional 0x EVM address override.",
@@ -337,22 +341,7 @@ const BUILTIN_TOOL_DEFINITIONS: Record<BuiltinToolName, ToolDefinition> = {
   },
 };
 
-export const TOOL_TRACE_LABELS: Record<string, string> = {
-  query_wallet_transactions: "Checking multichain transactions",
-  query_recent_activity: "Scanning X, Farcaster, GitHub & 5 chains",
-  query_wallet_balances: "Scanning DeBank portfolio",
-  query_token_price: "Checking live token price",
-  query_wallet_nfts: "Fetching wallet NFTs",
-  lookup_basename: "Resolving Basename on Base",
-  check_basename_availability: "Checking Basename availability & ETH price",
-  query_onchain_score: "Analyzing on-chain activity",
-  web_search: "Searching the web",
-  read_profile_link: "Reading link",
-  prepare_payment: "Preparing multichain checkout",
-  prepare_swap_payment: "Preparing Swap & Pay route",
-  prepare_intro_request: "Drafting verified Deal Brief",
-  show_profile_blocks: "Loading profile links & socials",
-};
+export { TOOL_TRACE_LABELS } from "./labels";
 
 /**
  * Builds the active tool definitions for a given Basename's AI configuration
@@ -393,6 +382,7 @@ export function buildActiveToolDefinitions(
     tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_swap_payment);
   }
   if (enabled.show_profile_blocks) {
+    tools.push(BUILTIN_TOOL_DEFINITIONS.list_profile_blocks, BUILTIN_TOOL_DEFINITIONS.read_profile_block);
     tools.push(BUILTIN_TOOL_DEFINITIONS.show_profile_blocks);
   }
   tools.push(BUILTIN_TOOL_DEFINITIONS.prepare_intro_request);
@@ -447,6 +437,10 @@ export async function executeToolSafely(
   const enabled = profile.aiConfig.enabledTools;
 
   switch (name) {
+    case "list_profile_blocks":
+    case "read_profile_block":
+      if (!enabled.show_profile_blocks) break;
+      return runBlockKnowledge(name, args, profile);
     case "query_wallet_transactions":
       if (!enabled.query_wallet_transactions) break;
       return runQueryWalletTransactions(args, profile);

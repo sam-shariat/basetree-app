@@ -93,7 +93,7 @@ export default async function handler(
   }
 
   try {
-    const profile = await loadProfileSnapshot(rawName);
+    const profile = await loadProfileSnapshot(rawName, true);
     const seenCalls = new Set<string>();
     const response = await handleBasenameMcpRequest(parsedBody, profile, {
       listActiveReadTools: (p) => buildActiveToolDefinitions(p.aiConfig),
@@ -107,11 +107,11 @@ export default async function handler(
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     return res.status(response.status).json(response.body);
   } catch (err: any) {
-    console.error("[/api/agent/[name]/mcp] Error:", err);
+    console.error("[/api/agent/[name]/mcp] Request failed");
     return res.status(500).json({
       jsonrpc: "2.0",
       id: null,
-      error: { code: -32603, message: err?.message || "Internal MCP error" },
+      error: { code: -32603, message: "The published profile is temporarily unavailable." },
     });
   }
 }

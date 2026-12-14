@@ -43,10 +43,9 @@ import { getMimeType } from "@/core/utils";
 
 interface Props {
   defaultType: string;
-  key?: string;
 }
 
-export default function AddNFTAvatar({ defaultType, key }: Props) {
+export default function AddNFTAvatar({ defaultType }: Props) {
   const { colorMode } = useColorMode();
   const [notMobile] = useMediaQuery("(min-width: 800px)");
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -60,6 +59,7 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
   const _setContent = useSetAtom(addLinkContentAtom);
   const _setStyles = useSetAtom(addLinkStylesAtom);
   const [listIsEmpty, setListIsEmpty] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [listView, setListView] = useAtom(nftSmallerViewAtom);
   const [isLoading, setIsLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -155,10 +155,13 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
       setNftJsons([]);
       setIsLoading(true);
       setListIsEmpty(false);
+      setLoadError(null);
 
-      const response = await fetch(getApiUrl(network || "base")).then((r) =>
-        r.json()
-      );
+      const res = await fetch(getApiUrl(network || "base"));
+      const response = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(response?.error || `Could not load NFTs (HTTP ${res.status}).`);
+      }
       const _nfts: any[] = Array.isArray(response?.nfts) ? response.nfts : [];
       const mapped = _nfts
         .filter((nft: any) => nft?.name !== null)
@@ -179,9 +182,12 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
       setListIsEmpty(mapped.length === 0);
       setLoaded(true);
       setIsLoading(false);
-    } catch (error) {
-      console.error("Error loading NFTs:", error);
-      setListIsEmpty(true);
+    } catch (error: any) {
+      setLoadError(
+        error?.message ||
+          "Could not load NFTs from this wallet. Check your connection and try again."
+      );
+      setListIsEmpty(false);
       setIsLoading(false);
     }
   };
@@ -205,7 +211,6 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
   return (
     <>
       <Button
-        key={key}
         colorScheme="gray"
         variant={"pop"}
         rounded={"xl"}
@@ -219,7 +224,6 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
         {defaultType === "avatar" ? "Pick Avatar" : "Pick NFT"}
       </Button>
       <Drawer
-        key={key}
         onClose={onClose}
         isOpen={_open}
         size={"full"}
@@ -227,7 +231,7 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
       >
         <DrawerOverlay />
         <DrawerContent
-          bg={colorMode === "dark" ? "var(--dark1)" : "var(--white)"}
+          bg="var(--bt-surface)"
           py={4}
         >
           <DrawerHeader
@@ -300,7 +304,7 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
                       </Box> */}
                       <Text
                         w={"100%"}
-                        fontWeight={"bold"}
+                        fontWeight="600"
                         fontSize={
                           listView
                             ? String(nft.name).length > 15
@@ -366,7 +370,28 @@ export default function AddNFTAvatar({ defaultType, key }: Props) {
               </Center>
             )}
 
-            {listIsEmpty && !isLoading && (
+            {loadError && !isLoading && (
+              <Center display="flex" flexDirection="column" gap={3} minH={200} textAlign="center" px={4}>
+                <Text fontSize="md" fontWeight="600" color="var(--bt-ink)">
+                  Couldn&apos;t load your NFTs
+                </Text>
+                <Text fontSize="sm" color="var(--bt-ink-muted)" maxW="420px">
+                  {loadError}
+                </Text>
+                <Button
+                  h="40px"
+                  px={5}
+                  rounded="10px"
+                  bg="var(--bt-accent)"
+                  color="#FFFFFF"
+                  onClick={() => loadNFTs(collection)}
+                >
+                  Retry
+                </Button>
+              </Center>
+            )}
+
+            {listIsEmpty && !loadError && !isLoading && (
               <Center display="flex" flexDirection="column" gap={4} minH={200}>
                 <Text fontSize="xl">Looks like You don't own any NFTs !?</Text>
               </Center>

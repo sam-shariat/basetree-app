@@ -16,7 +16,9 @@ export type BuiltinToolName =
   | "prepare_payment"
   | "prepare_swap_payment"
   | "prepare_intro_request"
-  | "show_profile_blocks";
+  | "show_profile_blocks"
+  | "list_profile_blocks"
+  | "read_profile_block";
 
 export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
   query_wallet_transactions: "read",
@@ -33,13 +35,18 @@ export const BUILTIN_TOOL_AUTHORITY: Record<BuiltinToolName, ToolAuthority> = {
   prepare_swap_payment: "client_action",
   prepare_intro_request: "client_action",
   show_profile_blocks: "client_action",
+  list_profile_blocks: "read",
+  read_profile_block: "read",
 };
 
 export interface JsonSchemaProperty {
-  type: "string" | "number" | "boolean" | "array";
-  description: string;
+  type: "string" | "number" | "boolean" | "array" | "object";
+  description?: string;
   enum?: string[];
-  items?: { type: "string" };
+  items?: JsonSchemaProperty;
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+  additionalProperties?: boolean;
 }
 
 export interface ToolJsonSchema {
@@ -145,6 +152,15 @@ export type ToolCardPayload =
     }
   | {
       kind: "activity";
+      freshness?: {
+        days: number;
+        checkedAt: string;
+        address?: string;
+        coverage: Array<{ source: string; status: 'recent' | 'none' | 'unavailable' | 'not_connected' }>;
+        chainsUnavailable: string[];
+        socialFallback?: boolean;
+        socialFallbackSources?: string[];
+      };
       domain: string;
       xHandle?: string;
       farcasterHandle?: string;
@@ -268,6 +284,7 @@ export type ToolCardPayload =
     };
 
 export interface ResolvedProfileSnapshot {
+  isDraftPreview?: boolean;
   domainName: string;
   displayName: string;
   subtitle: string;
@@ -284,6 +301,9 @@ export interface ResolvedProfileSnapshot {
   };
   socials: Record<string, string>;
   links: Array<{
+    id?: string;
+    hidden?: boolean;
+    agentKnowledge?: boolean;
     type: string;
     title: string;
     url?: string;

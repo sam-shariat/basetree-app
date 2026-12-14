@@ -1,3 +1,4 @@
+import { knowledgeBlocks } from "../blocks/knowledge.ts";
 import type { ResolvedProfileSnapshot } from "./tools/types.ts";
 import { buildSkillsForProfile } from "./skills/catalog.ts";
 import { buildSocialProfileUrl, formatSocialDisplayValue } from "../socials.ts";
@@ -83,7 +84,7 @@ export function buildBasenameLlmsTxt(
     lines.push("");
   }
 
-  const validLinks = (profile.links || []).filter((l) => l && (l.title || l.url));
+  const validLinks = knowledgeBlocks(profile.links || []).filter((l) => l && (l.title || l.url));
   if (validLinks.length > 0) {
     lines.push("## Links & Blocks");
     for (const link of validLinks.slice(0, 25)) {
@@ -109,6 +110,9 @@ export function buildBasenameLlmsTxt(
     lines.push("");
   }
 
+  lines.push("## Page content retrieval");
+  lines.push("Use the read-only MCP tools list_profile_blocks and read_profile_block to retrieve published content with stable IDs and citations. PDF extraction is not available; document links remain accessible.");
+  lines.push("");
   lines.push("## Machine-Readable Agent Endpoints");
   lines.push(`- A2A Agent Card: ${origin}/api/agent/${encodedName}/agent.json`);
   lines.push(`- Read-Only MCP Server (JSON-RPC 2.0): ${origin}/api/agent/${encodedName}/mcp`);

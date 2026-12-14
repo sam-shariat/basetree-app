@@ -1,3 +1,6 @@
+import { isShowcaseExemptBasename, monthlyQuotaMessage } from "@/core/lib/billing/plans";
+import { combineAgentSignals, publicAgentError } from "@/core/lib/ai/runtime";
+import { knowledgeBlocks } from "@/core/lib/blocks/knowledge";
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   SITE_URL,
@@ -26,7 +29,7 @@ import {
   usdcToAtomicUnits,
   verifyBaseUsdcPaymentReceipt,
 } from "@/core/lib/x402";
-import { checkAndConsumeChatQuota } from "@/core/lib/billing/usage";
+import { checkAndConsumeChatQuota, recordBasenameInsightEvent } from "@/core/lib/billing/usage";
 
 // Sliding-window per-IP rate limiter (35 requests / 10 minutes)
 const RATE_LIMIT_WINDOW_MS = 10 * 60_000;
@@ -66,7 +69,7 @@ function buildSystemPrompt(
   const socialLines = Object.entries(profile.socials).map(
     ([k, v]) => `- ${getSocialTitle(k) || k}: ${v}`
   );
-  const linkLines = profile.links.slice(0, 25).map((l) => {
+  const linkLines = knowledgeBlocks(profile.links).slice(0, 25).map((l) => {
     const parts = [
       l.type ? `[${l.type}]` : "",
       l.title || "",
@@ -164,9 +167,10 @@ export default async function handler(
     });
   }
 
-  const { name, messages, clientContext, activeSkillId, draftAiConfig } =
+  const { name, messages, activeSkillId, draftAiConfig } =
     req.body || {};
 
+  if (draftAiConfig) return res.status(403).json({ error: "Draft assistant testing requires the owner-authorized Studio endpoint." });
   if (!name || typeof name !== "string" || name.trim().length > 120) {
     return res.status(400).json({ error: "Valid Basename is required." });
   }
@@ -199,32 +203,12 @@ export default async function handler(
 
   let profile: ResolvedProfileSnapshot;
   try {
-    profile = await loadProfileSnapshot(name);
-  } catch (err) {
-    console.warn("[basetree:ai] Snapshot load failed:", err);
-    profile = {
-      domainName: name.trim().toLowerCase(),
-      displayName: name.trim().replace(/\.base\.eth$/i, ""),
-      subtitle: "",
-      bio: "",
-      skills: "",
-      notice: "",
-      avatar: "",
-      resolvedAddress: null,
-      registryOwner: null,
-      socials: {},
-      links: [],
-      aiConfig: normalizeAiConfig(null),
-    };
+    profile = await loadProfileSnapshot(name, true);
+  } catch {
+    console.warn("[basetree:ai] Published profile unavailable.");
+    return res.status(503).json({ error: "The published profile is temporarily unavailable. Please try again." });
   }
 
-  // Allow Studio live preview to test unsaved agent config before committing on-chain
-  if (draftAiConfig && typeof draftAiConfig === "object") {
-    profile = {
-      ...profile,
-      aiConfig: normalizeAiConfig(draftAiConfig),
-    };
-  }
 
   const allSkills = buildSkillsForProfile(profile.aiConfig);
   const lastUserText = sanitizedMessages[sanitizedMessages.length - 1].content;
@@ -327,43 +311,45 @@ export default async function handler(
     used: number;
     limit: number;
     remaining: number;
+    bonusCredits: number;
+    totalRemainingMessages: number;
   } | null = null;
 
-  if (!verifiedX402Payment) {
+  const showcaseExempt = isShowcaseExemptBasename(profile.domainName);
+  if (!verifiedX402Payment && !showcaseExempt) {
     const quota = await checkAndConsumeChatQuota(profile.domainName);
     billingUsage = {
       plan: quota.status.plan,
       used: quota.status.chatUsed,
       limit: quota.status.chatLimit,
       remaining: quota.status.chatRemaining,
+      bonusCredits: quota.status.bonusCredits,
+      totalRemainingMessages: quota.status.totalRemainingMessages,
     };
     if (!quota.allowed) {
       return res.status(429).json({
         code: "quota_exceeded",
-        error: `${profile.domainName} has reached its Free tier limit of ${quota.status.chatLimit} AI messages this month. The owner can upgrade to BaseTree Pro in Studio for unlimited hosted AI.`,
+        error: monthlyQuotaMessage(profile.domainName, "chat", quota.status.chatLimit, quota.status.plan),
         plan: quota.status.plan,
         used: quota.status.chatUsed,
         limit: quota.status.chatLimit,
         remaining: 0,
+        bonusCredits: 0,
+        totalRemainingMessages: 0,
         monthKey: quota.status.monthKey,
         upgradeUrl: `/name/${encodeURIComponent(profile.domainName)}`,
       });
     }
   }
 
-  const extra =
-    typeof clientContext === "string"
-      ? clientContext.trim().slice(0, 2000)
-      : undefined;
-
-  const systemPrompt = buildSystemPrompt(
-    profile,
-    activeSkill?.instructions,
-    extra
-  );
+  const systemPrompt = buildSystemPrompt(profile, activeSkill?.instructions);
   const tools = buildActiveToolDefinitions(profile.aiConfig);
   const seenToolCalls = new Set<string>();
 
+  const requestController = new AbortController();
+  const requestSignal = combineAgentSignals([requestController.signal, AbortSignal.timeout(55_000)]);
+  const disconnect = () => requestController.abort(new Error("Request stopped."));
+  res.on("close", disconnect);
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
@@ -372,6 +358,7 @@ export default async function handler(
   });
 
   const writeEvent = (payload: Record<string, unknown>) => {
+    if (res.destroyed || res.writableEnded) return;
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
     if (typeof (res as any).flush === "function") {
       (res as any).flush();
@@ -379,6 +366,7 @@ export default async function handler(
   };
 
   if (verifiedX402Payment && activeSkill) {
+    await recordBasenameInsightEvent(profile.domainName, "x402_unlock").catch(() => {});
     const traceId = `x402-${Date.now()}`;
     writeEvent({
       type: "tool_start",
@@ -398,6 +386,7 @@ export default async function handler(
 
   try {
     const meta = await runAgentTurnWithFailover({
+      signal: requestSignal,
       systemPrompt,
       messages: sanitizedMessages,
       tools,
@@ -421,14 +410,15 @@ export default async function handler(
       ...(billingUsage ? { usage: billingUsage } : {}),
     });
   } catch (err: any) {
-    console.error("[basetree:ai] Agent turn error:", err);
+    if (!requestSignal.aborted) console.error("[basetree:ai] Agent turn failed");
     writeEvent({
       type: "error",
       error:
-        err?.message ||
-        "The agent encountered an error. Please try again.",
+        publicAgentError(err, requestSignal.aborted),
     });
   } finally {
+    res.off("close", disconnect);
+    requestController.abort();
     res.end();
   }
 }

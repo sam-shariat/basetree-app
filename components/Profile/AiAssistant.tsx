@@ -7,6 +7,10 @@ import {
   HStack,
   IconButton,
   Input,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
   Modal,
   ModalBody,
   ModalCloseButton,
@@ -21,6 +25,7 @@ import {
   useDisclosure,
 } from "@chakra-ui/react";
 import {
+  RiMore2Line,
   RiArrowUpLine,
   RiCheckLine,
   RiDeleteBin6Line,
@@ -381,7 +386,7 @@ export default function AiAssistant({
         const errBody = await response.json().catch(() => ({}));
         const isMonthlyQuota = errBody?.code === "quota_exceeded";
         const message = isMonthlyQuota
-          ? `${domainName} has reached its Free tier monthly limit (${errBody?.limit || 30}/${errBody?.limit || 30} AI messages). All profile links, socials, and Multichain Pay remain open — owners can upgrade to BaseTree Pro in Studio (${errBody?.upgradeUrl || `/name/${domainName}`}) for unlimited hosted AI.`
+          ? `${domainName} has reached its Free tier monthly limit (${errBody?.limit || 30}/${errBody?.limit || 30} AI messages). All profile links, socials, and Multichain Pay remain open — owners can upgrade to BaseTree Pro in Studio (${errBody?.upgradeUrl || `/name/${domainName}`}) for a higher monthly AI allowance.`
           : errBody?.error || "Rate limit reached. Please try again shortly.";
         setMessages((prev) =>
           prev.map((m) =>
@@ -616,7 +621,7 @@ export default function AiAssistant({
       p={embedded ? 4 : 5}
       flex="1"
       overflowY="auto"
-      minH={embedded ? "250px" : "300px"}
+      minH={embedded ? "250px" : "0"}
       maxH={maxHeight}
     >
       {messages.length === 0 ? (
@@ -1181,7 +1186,7 @@ export default function AiAssistant({
         }}
         initialFocusRef={modalInputRef}
         isCentered
-        size="xl"
+        size="4xl"
         scrollBehavior="inside"
       >
         <ModalOverlay bg="rgba(4, 7, 12, 0.78)" backdropFilter="blur(8px)" />
@@ -1191,7 +1196,9 @@ export default function AiAssistant({
           rounded="18px"
           color="var(--bt-ink)"
           fontFamily={font}
-          maxH="86vh"
+          maxW="960px"
+          h={{ base: "92dvh", md: "min(820px, 88dvh)" }}
+          maxH="92dvh"
           mx={3}
           overflow="hidden"
           boxShadow="0 24px 64px rgba(0, 0, 0, 0.55)"
@@ -1206,16 +1213,6 @@ export default function AiAssistant({
                     size="sm"
                     bg="var(--bt-surface-2)"
                     border="1px solid var(--bt-border-strong)"
-                  />
-                  <Box
-                    position="absolute"
-                    bottom="-1px"
-                    right="-1px"
-                    w="9px"
-                    h="9px"
-                    rounded="full"
-                    bg="#22C55E"
-                    border="2px solid #10151E"
                   />
                 </Box>
                 <Stack spacing={0} minW={0}>
@@ -1235,53 +1232,23 @@ export default function AiAssistant({
                     color="var(--bt-ink-muted)"
                     noOfLines={1}
                   >
-                    {domainName} · on-chain, web &amp; skills
+                    {domainName}
                   </Text>
                 </Stack>
               </HStack>
 
               <HStack spacing={1.5}>
-                <Button
-                  as="a"
-                  href={`/api/agent/${encodeURIComponent(domainName)}/agent.json`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  size="xs"
-                  h="26px"
-                  px={2}
-                  rounded="7px"
-                  bg="var(--bt-bg)"
-                  color="var(--bt-ink-muted)"
-                  border="1px solid var(--bt-border)"
-                  fontFamily="mono"
-                  fontSize="10.5px"
-                  display={["none", "inline-flex"]}
-                  _hover={{ color: "var(--bt-ink)", borderColor: "var(--bt-accent)" }}
-                >
-                  agent.json
-                </Button>
-                <Button
-                  as="a"
-                  href={`/${encodeURIComponent(domainName)}/llms.txt`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  size="xs"
-                  h="26px"
-                  px={2}
-                  rounded="7px"
-                  bg="var(--bt-bg)"
-                  color="var(--bt-ink-muted)"
-                  border="1px solid var(--bt-border)"
-                  fontFamily="mono"
-                  fontSize="10.5px"
-                  display={["none", "inline-flex"]}
-                  _hover={{ color: "var(--bt-ink)", borderColor: "var(--bt-accent)" }}
-                >
-                  llms.txt
-                </Button>
+                <Menu placement="bottom-end">
+                  <MenuButton as={IconButton} aria-label="Agent details" icon={<RiMore2Line size={20} />} variant="ghost" minW="40px" h="40px" color="var(--bt-ink-muted)" />
+                  <MenuList bg="var(--bt-surface)" borderColor="var(--bt-border-strong)" color="var(--bt-ink)">
+                    <MenuItem as="a" href={`/api/agent/${encodeURIComponent(domainName)}/agent.json`} target="_blank" rel="noopener noreferrer" minH="44px" bg="var(--bt-surface)" _focus={{ bg: "var(--bt-surface-2)" }}>Agent details · agent.json</MenuItem>
+                    <MenuItem as="a" href={`/${encodeURIComponent(domainName)}/llms.txt`} target="_blank" rel="noopener noreferrer" minH="44px" bg="var(--bt-surface)" _focus={{ bg: "var(--bt-surface-2)" }}>AI-readable profile · llms.txt</MenuItem>
+                  </MenuList>
+                </Menu>
                 {messages.length > 0 && (
                   <IconButton
                     aria-label="Clear conversation"
+                    minW="40px" h="40px"
                     size="sm"
                     variant="ghost"
                     rounded="8px"
@@ -1305,8 +1272,8 @@ export default function AiAssistant({
             right={3.5}
           />
 
-          <ModalBody p={0} display="flex" flexDirection="column" minH="440px">
-            {renderTranscript("58vh")}
+          <ModalBody p={0} display="flex" flexDirection="column" minH={0}>
+            {renderTranscript("100%")}
 
             {/* Bottom composer with `/` skills menu */}
             <Box

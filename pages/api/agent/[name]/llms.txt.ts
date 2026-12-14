@@ -19,7 +19,7 @@ export default async function handler(
   }
 
   try {
-    const snapshot = await loadProfileSnapshot(rawName);
+    const snapshot = await loadProfileSnapshot(rawName, true);
     const origin = process.env.NEXT_PUBLIC_SITE_URL || undefined;
     const text = buildBasenameLlmsTxt(snapshot, origin);
     res.setHeader(

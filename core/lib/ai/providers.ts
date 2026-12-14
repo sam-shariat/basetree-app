@@ -1,16 +1,17 @@
+import { abortable, withAgentSignal, stableToolCallKey } from "./runtime.ts";
 import {
   createApiHttpError,
   geminiAvailable,
   isGeminiKeyLimitError,
   withGeminiKeyFailover,
-} from "./geminiKeyPool";
+} from "./geminiKeyPool.ts";
 import type {
   ToolCardPayload,
   ToolDefinition,
   ToolExecutionResult,
   WebCitation,
 } from "./tools/types";
-import { TOOL_TRACE_LABELS } from "./tools/registry";
+import { TOOL_TRACE_LABELS } from "./tools/labels.ts";
 
 export type AiProvider = "gemini" | "openai" | "anthropic";
 
@@ -43,6 +44,8 @@ export interface AgentRunParams {
   ) => Promise<ToolExecutionResult>;
   callbacks: AgentRunCallbacks;
   maxSteps?: number;
+  signal?: AbortSignal;
+  isCommitted?: () => boolean;
 }
 
 export interface AgentRunMeta {
@@ -129,14 +132,15 @@ function toGeminiFunctionDeclarations(tools: ToolDefinition[]) {
   return tools.map((t) => {
     const properties: Record<string, any> = {};
     for (const [k, prop] of Object.entries(t.parameters.properties || {})) {
-      properties[k] = {
-        type: prop.type.toUpperCase(),
-        description: prop.description,
-        ...(prop.enum ? { enum: prop.enum } : {}),
-        ...(prop.items
-          ? { items: { type: prop.items.type.toUpperCase() } }
-          : {}),
-      };
+      const convert = (value: any): any => ({
+        type: value.type.toUpperCase(),
+        ...(value.description ? { description: value.description } : {}),
+        ...(value.enum ? { enum: value.enum } : {}),
+        ...(value.items ? { items: convert(value.items) } : {}),
+        ...(value.properties ? { properties: Object.fromEntries(Object.entries(value.properties).map(([name, schema]) => [name, convert(schema)])) } : {}),
+        ...(value.required?.length ? { required: value.required } : {}),
+      });
+      properties[k] = convert(prop);
     }
     return {
       name: t.name,
@@ -176,6 +180,7 @@ async function runGeminiAgentLoop(
       }));
 
       for (let step = 0; step < maxSteps; step += 1) {
+        params.signal?.throwIfAborted();
         const collectedFunctionCalls: Array<{
           rawPart: any;
           name: string;
@@ -204,6 +209,7 @@ async function runGeminiAgentLoop(
 
           const res = await fetch(url, {
             method: "POST",
+            signal: params.signal,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
@@ -318,6 +324,8 @@ async function runGeminiAgentLoop(
       const status = err?.status;
       if (
         !emittedAnyToken &&
+        !params.isCommitted?.() &&
+        !params.signal?.aborted &&
         (status === 404 || isGeminiKeyLimitError(err)) &&
         m < candidates.length - 1
       ) {
@@ -362,8 +370,10 @@ async function runOpenAiAgentLoop(
   ];
 
   for (let step = 0; step < maxSteps; step += 1) {
+        params.signal?.throwIfAborted();
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
+      signal: params.signal,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -463,8 +473,10 @@ async function runAnthropicAgentLoop(
   }));
 
   for (let step = 0; step < maxSteps; step += 1) {
+        params.signal?.throwIfAborted();
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: params.signal,
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
@@ -553,13 +565,37 @@ export async function runAgentTurnWithFailover(
     );
   }
 
+  const signal = params.signal || AbortSignal.timeout(55_000);
+  const resultCache = new Map<string, Promise<ToolExecutionResult>>();
+  let committed = false;
+  const emittedCards = new Set<string>();
+  const originalExecute = params.executeTool;
+  params = {
+    ...params, signal, isCommitted: () => committed,
+    executeTool: (name, args) => {
+      signal.throwIfAborted();
+      const key = stableToolCallKey(name, args);
+      if (resultCache.has(key)) return resultCache.get(key)!;
+      const tool = params.tools.find(item => item.name === name);
+      if (!tool) return Promise.resolve({ ok: false, traceSummary: "Tool unavailable", llmOutput: "This tool is not allowed in this request." });
+      if (tool && tool.authority !== "read") committed = true;
+      const work = withAgentSignal(signal, () => abortable(originalExecute(name, args), signal));
+      resultCache.set(key, work);
+      return work;
+    },
+  };
   let lastErr: unknown;
   for (let i = 0; i < providers.length; i += 1) {
+    signal.throwIfAborted();
     const provider = providers[i];
     let emitted = false;
     const trackedCallbacks: AgentRunCallbacks = {
       ...params.callbacks,
+      onCard: card => { committed = true; const key = JSON.stringify(card); if (!signal.aborted && !emittedCards.has(key)) { emittedCards.add(key); params.callbacks.onCard(card); } },
+      onCitations: citations => { committed = true; if (!signal.aborted) params.callbacks.onCitations(citations); },
       onToken: (chunk) => {
+        if (signal.aborted) return;
+        committed = true;
         emitted = true;
         params.callbacks.onToken(chunk);
       },
@@ -572,7 +608,7 @@ export async function runAgentTurnWithFailover(
       return await runAnthropicAgentLoop(nextParams);
     } catch (err) {
       lastErr = err;
-      if (!emitted && i < providers.length - 1) {
+      if (!emitted && !committed && !signal.aborted && i < providers.length - 1) {
         console.warn(
           `[basetree:ai] Provider ${provider} failed before streaming; falling back to ${providers[i + 1]}`
         );

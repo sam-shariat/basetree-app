@@ -1,3 +1,4 @@
+import { friendlyActivityDate } from "core/lib/ai/activityPolicy";
 import React, { useState } from "react";
 import NextLink from "next/link";
 import {
@@ -36,17 +37,7 @@ interface Props {
   onX402Unlock?: (txHash: string, card: X402UnlockCardData) => void;
 }
 
-function formatShortDate(ts: number): string {
-  if (!ts) return "";
-  try {
-    return new Date(ts * 1000).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
-}
+function formatShortDate(ts: number) { return friendlyActivityDate(ts); }
 
 function formatUsd(val: number): string {
   const abs = Math.abs(val);
@@ -75,8 +66,8 @@ function safeHost(url?: string): string {
 
 export default function ChatBlockCard({ card, onX402Unlock }: Props) {
   const toast = useToast();
-  const [activityTab, setActivityTab] = useState<"onchain" | "social" | "github">(
-    "onchain"
+  const [activityTab, setActivityTab] = useState<"onchain" | "social" | "github" | null>(
+    null
   );
 
   if (card.kind === "payment") {
@@ -1054,15 +1045,7 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
   }
 
   if (card.kind === "activity") {
-    const activeTab =
-      activityTab === "onchain" && card.onchain.length === 0 && card.social.length > 0
-        ? "social"
-        : activityTab === "onchain" &&
-          card.onchain.length === 0 &&
-          card.social.length === 0 &&
-          card.github.length > 0
-        ? "github"
-        : activityTab;
+    const activeTab = activityTab ?? (card.onchain.length ? 'onchain' : card.social.length ? 'social' : card.github.length ? 'github' : 'onchain');
 
     const tabs: Array<{
       key: "onchain" | "social" | "github";
@@ -1098,7 +1081,7 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
             letterSpacing="0.07em"
             color="var(--bt-ink-muted)"
           >
-            Activity Digest · {card.domain}
+            Recent activity
           </Text>
           <HStack spacing={1}>
             {tabs.map((tab) => {
@@ -1107,7 +1090,7 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
                 <Button
                   key={tab.key}
                   size="xs"
-                  h="26px"
+                  h="40px"
                   px={2.5}
                   rounded="full"
                   bg={selected ? "var(--bt-accent)" : "var(--bt-bg)"}
@@ -1125,12 +1108,25 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
           </HStack>
         </Flex>
 
+        {card.freshness && (
+          <Box px={3.5} py={3} borderBottom="1px solid var(--bt-border)">
+            <Text fontSize="12px" color="var(--bt-ink-muted)">
+              Past {card.freshness.days} days · Checked {friendlyActivityDate(card.freshness.checkedAt)}
+            </Text>
+            {activeTab === "onchain" && card.freshness.address && (
+              <Text fontFamily="mono" fontSize="11px" color="var(--bt-ink-muted)" mt={1} title={card.freshness.address}>
+                Wallet {truncAddress(card.freshness.address)} · {card.chainsScanned.length} chains checked
+              </Text>
+            )}
+          </Box>
+        )}
+
         {activeTab === "onchain" && (
           <Stack spacing={0}>
             {card.onchain.length === 0 ? (
               <Box px={3.5} py={4}>
                 <Text fontSize="13px" color="var(--bt-ink-muted)">
-                  No recent EVM transactions found across {card.chainsScanned.join(", ") || "Base, Ethereum, Arbitrum, Optimism, Polygon"}.
+                  No verified recent transactions to show. Check source availability below.
                 </Text>
               </Box>
             ) : (
@@ -1202,16 +1198,31 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
 
         {activeTab === "social" && (
           <Stack spacing={0}>
+            {card.freshness?.socialFallback && card.social.length > 0 && (
+              <Box
+                px={3.5}
+                py={2}
+                bg="rgba(0, 82, 255, 0.08)"
+                borderBottom="1px solid var(--bt-border)"
+              >
+                <Text fontSize="11.5px" color="#93B8FF">
+                  No posts in past {card.freshness.days} days
+                  {card.freshness.socialFallbackSources?.length
+                    ? ` (${card.freshness.socialFallbackSources.join(", ")})`
+                    : ""} — showing latest {Math.min(card.social.length, 10)} verified posts.
+                </Text>
+              </Box>
+            )}
             {card.social.length === 0 ? (
               <Box px={3.5} py={4}>
                 <Text fontSize="13px" color="var(--bt-ink-muted)">
                   {card.xHandle || card.farcasterHandle
-                    ? "No recent public posts could be fetched right now."
+                    ? "No public posts could be fetched right now."
                     : "No X or Farcaster handle is configured on this Basename."}
                 </Text>
               </Box>
             ) : (
-              card.social.slice(0, 6).map((post, idx) => (
+              card.social.slice(0, 10).map((post, idx) => (
                 <Flex
                   key={`act-soc-${idx}`}
                   as="a"
@@ -1249,7 +1260,7 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
                     </HStack>
                     {post.date && (
                       <Text fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)">
-                        {post.date}
+                        {friendlyActivityDate(post.date)}
                       </Text>
                     )}
                   </Flex>
@@ -1312,13 +1323,22 @@ export default function ChatBlockCard({ card, onX402Unlock }: Props) {
                   </Stack>
                   {ev.date && (
                     <Text fontFamily="mono" fontSize="10.5px" color="var(--bt-ink-muted)" flexShrink={0}>
-                      {ev.date}
+                      {friendlyActivityDate(ev.date)}
                     </Text>
                   )}
                 </Flex>
               ))
             )}
           </Stack>
+        )}
+        {card.freshness && (
+          <Box px={3.5} py={3} borderTop="1px solid var(--bt-border)">
+            <Text fontSize="11px" color="var(--bt-ink-muted)" lineHeight={1.7}>
+              {card.freshness.coverage.map(source => `${source.source}: ${{ recent: 'updated', none: 'no recent results', unavailable: 'unavailable', not_connected: 'not connected' }[source.status]}`).join(' · ')}
+            </Text>
+            {card.freshness.chainsUnavailable.length > 0 && <Text fontSize="11px" color="var(--bt-ink-muted)" mt={1}>Couldn’t check {card.freshness.chainsUnavailable.join(', ')}.</Text>}
+            <Text fontSize="11px" color="var(--bt-ink-muted)" mt={1}>Public results may be incomplete. Missing results don’t mean no activity.</Text>
+          </Box>
         )}
       </Box>
     );

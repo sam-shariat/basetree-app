@@ -1,0 +1,18 @@
+export const TOOL_TRACE_LABELS: Record<string, string> = {
+  query_wallet_transactions: "Checking multichain transactions",
+  query_recent_activity: "Scanning X, Farcaster, GitHub & 5 chains",
+  query_wallet_balances: "Scanning DeBank portfolio",
+  query_token_price: "Checking live token price",
+  query_wallet_nfts: "Fetching wallet NFTs",
+  lookup_basename: "Resolving Basename on Base",
+  check_basename_availability: "Checking Basename availability & ETH price",
+  query_onchain_score: "Analyzing on-chain activity",
+  web_search: "Searching the web",
+  read_profile_link: "Reading link",
+  prepare_payment: "Preparing multichain checkout",
+  prepare_swap_payment: "Preparing Swap & Pay route",
+  prepare_intro_request: "Drafting verified Deal Brief",
+  show_profile_blocks: "Loading profile links & socials",
+  list_profile_blocks: "Finding page content",
+  read_profile_block: "Reading page content",
+};

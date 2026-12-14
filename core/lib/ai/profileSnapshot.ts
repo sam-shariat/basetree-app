@@ -1,4 +1,4 @@
-import axios from "axios";
+import { readPublicIpfs } from "./blockKnowledge";
 import { normalize } from "viem/ens";
 import {
   getBasenameAddress,
@@ -33,33 +33,17 @@ export function normalizeBasenameInput(rawName: string): string {
 }
 
 async function fetchIpfsJson(ipfsUri: string): Promise<any | null> {
-  const cid = ipfsUri.replace(/^ipfs:\/\//i, "").trim();
-  if (!cid) return null;
-  const gateways = [
-    "https://gateway.pinata.cloud/ipfs/",
-    "https://dweb.link/ipfs/",
-    "https://ipfs.io/ipfs/",
-  ];
-  for (const gw of gateways) {
-    try {
-      const res = await axios.get(`${gw}${cid}`, { timeout: 6000 });
-      if (res.status === 200 && res.data !== undefined) {
-        return res.data;
-      }
-    } catch {
-      // try next gateway
-    }
-  }
-  return null;
+  return readPublicIpfs(ipfsUri, 1024 * 1024);
 }
 
 export async function loadProfileSnapshot(
-  rawName: string
+  rawName: string,
+  forceRefresh = false
 ): Promise<ResolvedProfileSnapshot> {
   const domainName = normalizeBasenameInput(rawName);
 
   const cached = profileCache.get(domainName);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
     return cached.snapshot;
   }
 
@@ -168,7 +152,8 @@ export async function loadProfileSnapshot(
     aiConfig,
   };
 
-  profileCache.set(domainName, {
+  if (profileCache.size >= 100) profileCache.delete(profileCache.keys().next().value!);
+  if (!forceRefresh) profileCache.set(domainName, {
     expiresAt: Date.now() + PROFILE_CACHE_TTL_MS,
     snapshot,
   });

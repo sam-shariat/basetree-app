@@ -1,4 +1,6 @@
-import axios from "axios";
+import { safePublicFetch } from "../safePublicFetch";
+import { agentFetch as fetch, currentAgentSignal } from "../runtime";
+import { knowledgeBlocks } from "../../blocks/knowledge";
 import * as cheerio from "cheerio";
 import { createPublicClient, formatUnits, http, isAddress } from "viem";
 import { arbitrum, base, mainnet, optimism, polygon } from "viem/chains";
@@ -39,6 +41,8 @@ import {
   WebCitation,
 } from "./types";
 import { validateSafePublicUrl, wrapUntrustedData } from "./untrusted";
+import { filterLegitimateNfts } from "@/core/lib/nfts/spamFilter";
+import { firecrawlScrapeMarkdown, firecrawlSearch } from "../firecrawl";
 
 const CHAIN_CLIENTS = [
   {
@@ -438,8 +442,16 @@ export async function runQueryTokenPrice(
   }
 }
 
+const OPENSEA_CHAINS: Record<string, string> = {
+  base: "base",
+  ethereum: "ethereum",
+  polygon: "matic",
+  arbitrum: "arbitrum",
+  optimism: "optimism",
+};
+
 /**
- * 3. Query owned NFTs & Basenames via Alchemy NFT API v3.
+ * 3. Query owned NFTs & Basenames via Alchemy NFT API v3 (+ OpenSea fallback) with spam filtering.
  */
 export async function runQueryWalletNfts(
   args: Record<string, any>,
@@ -461,82 +473,139 @@ export async function runQueryWalletNfts(
 
   const alchemyKey =
     process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_API || "";
-  if (!alchemyKey) {
+  const openseaKey =
+    process.env.OPENSEA_API_KEY || process.env.NEXT_PUBLIC_OPENSEA_API || "";
+
+  if (!alchemyKey && !openseaKey) {
     return {
       ok: false,
-      traceSummary: "Alchemy key missing",
+      traceSummary: "NFT API key missing",
       llmOutput: JSON.stringify({ error: "ALCHEMY_API_KEY is not configured." }),
     };
   }
 
-  try {
-    const url = `https://${cfg.host}/nft/v3/${alchemyKey}/getNFTsForOwner?owner=${encodeURIComponent(
-      address
-    )}&withMetadata=true&excludeFilters[]=SPAM&pageSize=${limit}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
-    const data = await res.json();
-    const rawNfts = Array.isArray(data?.ownedNfts) ? data.ownedNfts : [];
+  let rawNfts: any[] = [];
+  let totalCount = 0;
+  let lastError = "";
 
-    const items: NftCardItem[] = rawNfts.slice(0, limit).map((nft: any) => {
-      const contractAddress = String(nft?.contract?.address || "");
-      const tokenId = String(nft?.tokenId || "");
-      const imageUrl =
-        nft?.image?.thumbnailUrl ||
-        nft?.image?.cachedUrl ||
-        nft?.image?.pngUrl ||
-        "";
-      return {
-        name:
-          String(
-            nft?.name ||
-              nft?.raw?.metadata?.name ||
-              `${nft?.contract?.name || "NFT"} #${tokenId.slice(0, 6)}`
-          ).slice(0, 80),
-        collection: String(
-          nft?.contract?.openSeaMetadata?.collectionName ||
-            nft?.contract?.name ||
-            "Collection"
-        ).slice(0, 60),
-        imageUrl: imageUrl ? ipfsCheckedUrl(imageUrl) : "",
-        tokenId,
-        contractAddress,
-        explorerUrl: contractAddress
-          ? `${cfg.explorer}${contractAddress}/${tokenId}`
-          : "",
-      };
-    });
+  if (alchemyKey) {
+    try {
+      const fetchSize = Math.min(50, Math.max(limit * 4, 30));
+      const url = `https://${cfg.host}/nft/v3/${alchemyKey}/getNFTsForOwner?owner=${encodeURIComponent(
+        address
+      )}&withMetadata=true&pageSize=${fetchSize}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        lastError = `Alchemy HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 140)}` : ""}`;
+      } else {
+        const data = await res.json();
+        rawNfts = Array.isArray(data?.ownedNfts) ? data.ownedNfts : [];
+        totalCount = Number(data?.totalCount ?? rawNfts.length);
+      }
+    } catch (err: any) {
+      lastError = err?.message || "Alchemy NFT request failed.";
+    }
+  }
 
-    return {
-      ok: true,
-      traceSummary: `Found ${items.length} NFT${items.length === 1 ? "" : "s"} on ${chainLabel}`,
-      llmOutput: wrapUntrustedData(
-        `alchemy_nfts:${chainKey}`,
-        JSON.stringify({
-          chain: chainLabel,
-          address,
-          totalCount: data?.totalCount ?? items.length,
-          nfts: items.map((n) => ({
-            name: n.name,
-            collection: n.collection,
-            contract: n.contractAddress,
-            tokenId: n.tokenId,
-          })),
-        })
-      ),
-      card: {
-        kind: "nfts",
-        chain: chainLabel,
-        address,
-        items,
-      },
-    };
-  } catch (err: any) {
+  if (rawNfts.length === 0 && lastError && openseaKey) {
+    try {
+      const osChain = OPENSEA_CHAINS[chainKey] || "base";
+      const osRes = await fetch(
+        `https://api.opensea.io/api/v2/chain/${osChain}/account/${encodeURIComponent(
+          address
+        )}/nfts?limit=${Math.min(40, Math.max(limit * 3, 20))}`,
+        {
+          headers: { accept: "application/json", "x-api-key": openseaKey },
+          signal: AbortSignal.timeout(8000),
+        }
+      );
+      if (osRes.ok) {
+        const osData = await osRes.json();
+        const osList = Array.isArray(osData?.nfts) ? osData.nfts : [];
+        rawNfts = osList.map((n: any) => ({
+          name: n?.name || `#${n?.identifier || ""}`,
+          tokenId: String(n?.identifier || ""),
+          contract: {
+            address: String(n?.contract || ""),
+            name: String(n?.collection || "Collection"),
+          },
+          image: {
+            thumbnailUrl: n?.display_image_url || n?.image_url || "",
+            cachedUrl: n?.image_url || "",
+          },
+        }));
+        totalCount = rawNfts.length;
+        lastError = "";
+      }
+    } catch {
+      // Keep original lastError
+    }
+  }
+
+  if (rawNfts.length === 0 && lastError) {
     return {
       ok: false,
       traceSummary: `Failed to fetch ${chainLabel} NFTs`,
-      llmOutput: JSON.stringify({ error: err?.message || "NFT lookup failed." }),
+      llmOutput: JSON.stringify({ error: lastError }),
     };
   }
+
+  const { items: filtered, filteredSpamCount } = filterLegitimateNfts(rawNfts);
+  const items: NftCardItem[] = filtered.slice(0, limit).map((nft: any) => {
+    const contractAddress = String(nft?.contract?.address || "");
+    const tokenId = String(nft?.tokenId || "");
+    const imageUrl =
+      nft?.image?.thumbnailUrl ||
+      nft?.image?.cachedUrl ||
+      nft?.image?.pngUrl ||
+      "";
+    return {
+      name: String(
+        nft?.name ||
+          nft?.raw?.metadata?.name ||
+          `${nft?.contract?.name || "NFT"} #${tokenId.slice(0, 6)}`
+      ).slice(0, 80),
+      collection: String(
+        nft?.contract?.openSeaMetadata?.collectionName ||
+          nft?.contract?.name ||
+          "Collection"
+      ).slice(0, 60),
+      imageUrl: imageUrl ? ipfsCheckedUrl(imageUrl) : "",
+      tokenId,
+      contractAddress,
+      explorerUrl: contractAddress
+        ? `${cfg.explorer}${contractAddress}/${tokenId}`
+        : "",
+    };
+  });
+
+  return {
+    ok: true,
+    traceSummary: `Found ${items.length} NFT${items.length === 1 ? "" : "s"} on ${chainLabel}`,
+    llmOutput: wrapUntrustedData(
+      `alchemy_nfts:${chainKey}`,
+      JSON.stringify({
+        chain: chainLabel,
+        address,
+        totalCount,
+        shownCount: items.length,
+        filteredSpamCount,
+        nfts: items.map((n) => ({
+          name: n.name,
+          collection: n.collection,
+          contract: n.contractAddress,
+          tokenId: n.tokenId,
+        })),
+      })
+    ),
+    card: {
+      kind: "nfts",
+      chain: chainLabel,
+      address,
+      items,
+    },
+  };
 }
 
 /**
@@ -721,6 +790,7 @@ async function searchDuckDuckGoWithImpit(
   const res = await impit.fetch(
     `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
     {
+      signal: currentAgentSignal(),
       headers: {
         "Accept-Language": "en-US,en;q=0.9",
         Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
@@ -769,11 +839,41 @@ export async function runWebSearch(
     };
   }
 
-  // Tier 1: Live DuckDuckGo HTML search via impit (fast, free, never hits Gemini grounding 429)
+  // Tier 1: Live DuckDuckGo HTML search via impit (free)
+  let ddgResults: Array<{ title: string; url: string; snippet: string }> = [];
   try {
-    const { results } = await searchDuckDuckGoWithImpit(query);
-    if (results.length > 0) {
-      const citations: WebCitation[] = results.slice(0, 6).map((r) => ({
+    const ddg = await searchDuckDuckGoWithImpit(query);
+    ddgResults = ddg.results;
+    if (ddgResults.length >= 2) {
+      const citations: WebCitation[] = ddgResults.slice(0, 6).map((r) => ({
+        title: r.title.slice(0, 70),
+        url: r.url,
+      }));
+      return {
+        ok: true,
+        traceSummary: `Searched web · ${citations.length} sources`,
+        llmOutput: wrapUntrustedData(
+          `web_search:${query}`,
+          JSON.stringify({
+            query,
+            results: ddgResults.slice(0, 6),
+          })
+        ),
+        citations,
+      };
+    }
+  } catch {
+    console.warn("[basetree:web_search] Primary search unavailable; trying Firecrawl fallback.");
+  }
+
+  // Tier 2: Cached Firecrawl /v2/search (15m Redis cache)
+  try {
+    const fcResults = await firecrawlSearch(query, 5);
+    if (fcResults && fcResults.length > 0) {
+      const merged = [...ddgResults, ...fcResults].filter(
+        (item, index, arr) => arr.findIndex((x) => x.url === item.url) === index
+      );
+      const citations: WebCitation[] = merged.slice(0, 6).map((r) => ({
         title: r.title.slice(0, 70),
         url: r.url,
       }));
@@ -784,17 +884,36 @@ export async function runWebSearch(
           `web_search:${query}`,
           JSON.stringify({
             query,
-            results: results.slice(0, 6),
+            results: merged.slice(0, 6),
           })
         ),
         citations,
       };
     }
-  } catch (ddgErr) {
-    console.warn("[basetree:web_search] DuckDuckGo leg failed, trying Gemini grounding:", ddgErr);
+  } catch {
+    console.warn("[basetree:web_search] Firecrawl search unavailable; trying Gemini fallback.");
   }
 
-  // Tier 2: Gemini native Google Search grounding fallback (works on paid/Vertex keys)
+  if (ddgResults.length > 0) {
+    const citations: WebCitation[] = ddgResults.slice(0, 6).map((r) => ({
+      title: r.title.slice(0, 70),
+      url: r.url,
+    }));
+    return {
+      ok: true,
+      traceSummary: `Searched web · ${citations.length} source${citations.length === 1 ? "" : "s"}`,
+      llmOutput: wrapUntrustedData(
+        `web_search:${query}`,
+        JSON.stringify({
+          query,
+          results: ddgResults.slice(0, 6),
+        })
+      ),
+      citations,
+    };
+  }
+
+  // Tier 3: Gemini native Google Search grounding fallback (works on paid/Vertex keys)
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   try {
     const result = await withGeminiKeyFailover(model, async (apiKey) => {
@@ -899,42 +1018,76 @@ export async function runReadProfileLink(
     };
   }
 
+  let extracted = "";
+  let directLinkOnlyError = "";
+
   try {
-    const res = await axios.get(check.url.toString(), {
-      timeout: 6000,
-      maxContentLength: 250_000,
-      responseType: "text",
+    const response = await safePublicFetch(check.url.toString(), {
       headers: {
         "User-Agent": `BaseTreeAgent/1.0 (+${SITE_URL})`,
         Accept: "text/html,application/json,text/plain;q=0.9",
       },
     });
-    const rawBody = typeof res.data === "string" ? res.data : JSON.stringify(res.data);
-    let extracted = rawBody;
-    if (String(res.headers["content-type"] || "").includes("text/html")) {
-      const $ = cheerio.load(rawBody);
-      $("script, style, noscript, svg").remove();
-      const title = $("title").text().trim();
-      const metaDesc = $('meta[name="description"]').attr("content") || "";
-      const bodyText = $("body").text().replace(/\s+/g, " ").trim().slice(0, 3500);
-      extracted = `Title: ${title}\nDescription: ${metaDesc}\nContent: ${bodyText}`;
-    } else {
-      extracted = rawBody.slice(0, 3500);
+    if (response.ok) {
+      const mime = String(response.headers.get("content-type") || "").toLowerCase();
+      if (!/^(text\/(html|plain|markdown)|application\/(json|ld\+json))\b/.test(mime)) {
+        directLinkOnlyError =
+          "This file format cannot be read safely. Do not claim to have read its contents.";
+      } else {
+        const rawBody = await response.text();
+        if (mime.includes("text/html")) {
+          const $ = cheerio.load(rawBody);
+          $("script, style, noscript, svg").remove();
+          const title = $("title").text().trim();
+          const metaDesc = $('meta[name="description"]').attr("content") || "";
+          const bodyText = $("body").text().replace(/\s+/g, " ").trim().slice(0, 3500);
+          extracted = bodyText.length >= 200 ? `Title: ${title}\nDescription: ${metaDesc}\nContent: ${bodyText}` : "";
+        } else {
+          extracted = rawBody.slice(0, 3500);
+        }
+      }
     }
+  } catch {
+    // Fall through to cached Firecrawl Markdown scrape
+  }
 
+  if (directLinkOnlyError && !extracted) {
     return {
-      ok: true,
-      traceSummary: `Read ${check.url.hostname}`,
-      llmOutput: wrapUntrustedData(`profile_link:${check.url.hostname}`, extracted),
-      citations: [{ title: check.url.hostname, url: check.url.toString() }],
+      ok: false,
+      traceSummary: "Document is available as a link only",
+      llmOutput: JSON.stringify({ status: "link_only", error: directLinkOnlyError }),
     };
-  } catch (err: any) {
+  }
+
+  if (!extracted) {
+    try {
+      const scraped = await firecrawlScrapeMarkdown(check.url.toString());
+      if (scraped && scraped.markdown) {
+        extracted = `Title: ${scraped.title}\nDescription: ${scraped.description}\nContent:\n${scraped.markdown}`;
+      }
+    } catch (err: any) {
+      return {
+        ok: false,
+        traceSummary: `Could not read ${check.url.hostname}`,
+        llmOutput: JSON.stringify({ error: err?.message || "Failed to fetch URL." }),
+      };
+    }
+  }
+
+  if (!extracted) {
     return {
       ok: false,
       traceSummary: `Could not read ${check.url.hostname}`,
-      llmOutput: JSON.stringify({ error: err?.message || "Failed to fetch URL." }),
+      llmOutput: JSON.stringify({ error: "No readable text found at that URL." }),
     };
   }
+
+  return {
+    ok: true,
+    traceSummary: `Read ${check.url.hostname}`,
+    llmOutput: wrapUntrustedData(`profile_link:${check.url.hostname}`, extracted),
+    citations: [{ title: check.url.hostname, url: check.url.toString() }],
+  };
 }
 
 /**
@@ -1068,7 +1221,7 @@ export async function runShowProfileBlocks(
   profile: ResolvedProfileSnapshot
 ): Promise<ToolExecutionResult> {
   const seenUrls = new Set<string>();
-  const links = profile.links
+  const links = knowledgeBlocks(profile.links)
     .filter((l) => l && (l.title || l.url))
     .map((l) => {
       const rawUrl = typeof l.url === "string" ? l.url.trim() : "";
@@ -1315,6 +1468,15 @@ export async function runPrepareIntroRequest(
   profile: ResolvedProfileSnapshot
 ): Promise<ToolExecutionResult> {
   const dealDesk = profile.aiConfig.dealDesk;
+  if (dealDesk?.enabled === false) {
+    return {
+      ok: true,
+      traceSummary: `Direct requests paused for ${profile.domainName}`,
+      llmOutput: JSON.stringify({
+        error: `${profile.domainName} has paused new direct requests.`,
+      }),
+    };
+  }
   const categories =
     dealDesk?.categories && dealDesk.categories.length > 0
       ? dealDesk.categories
